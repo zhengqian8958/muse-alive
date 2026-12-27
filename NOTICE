@@ -1,7 +1,9 @@
 Muse Alive
 Copyright 2026 Muse Alive / Desktop Doll Authors
 
-This project extends and adapts the Muse Space chat template from:
+This project extends and adapts the Muse Space chat template, room background
+assets (`client/src/skin/assets/`), and voice helper scripts (`scripts/speak-reply.py`,
+`scripts/fetch-chibi.py`) from:
 - nyosegawa/muse-talk (https://github.com/nyosegawa/muse-talk), licensed under
   the Apache License, Version 2.0.
 

@@ -40,7 +40,7 @@
 ファイルの配置やビルド・公開はすべて **Muse（`muse.ai`）** が自動で管理してくれます。Muse のチャットに以下のプロンプトをそのまま送るだけで、[`SKILL.md`](./SKILL.md) に沿ってセットアップ完了です：
 
 ```text
-https://github.com/zhengqian8958/muse-alive の SKILL.md に従って新しい Muse スペースを作成してください。nyosegawa/muse-talk の環境と部屋の背景画像を流用し、リポジトリに同梱されている Mio（16表情・2着の衣装アニメーション）をそのまま使って、音声合成（irodori-cpu、未導入なら chibi-tts）をセットアップし、必要に応じて UI や字幕を日本語向けに調整した上でビルドして公開してください。
+https://github.com/zhengqian8958/muse-alive の SKILL.md に従って独立した Muse Alive スペースを作成してください。リポジトリに同梱されている Mio（16表情・2着の衣装アニメーション）と部屋の背景画像をそのまま使い、音声合成（同梱の fetch-chibi.py で chibi-tts を準備、irodori-cpu があれば併用）をセットアップし、必要に応じて UI や字幕を日本語向けに調整した上でビルドして公開してください。
 ```
 
 スペースが公開されたら：

@@ -40,7 +40,7 @@
 所有托管、依赖与构建都会由 **Muse（`muse.ai`）** 自动完成，无需手动搬运文件或执行命令行。打开 Muse 对话框，直接把下面这段提示词发给它即可（仓库内置 [`SKILL.md`](./SKILL.md) 供 Muse 自动读取执行）：
 
 ```text
-请按 https://github.com/zhengqian8958/muse-alive 里的 SKILL.md 帮我搭建一个 Muse Alive 空间，并复用 nyosegawa/muse-talk 的运行环境和房间背景图。直接使用仓库内置的小澪（Mio）形象、16 张表情包和 2 套服装动画，帮我配好语音（优先 irodori-cpu，未安装则用 chibi-tts 备用），完成构建并发布空间。
+请按 https://github.com/zhengqian8958/muse-alive 里的 SKILL.md 帮我独立搭建一个 Muse Alive 空间。直接使用仓库内置的小澪（Mio）形象、16 张表情包、2 套服装动画和房间背景图，帮我配好语音（用内置 fetch-chibi.py 预载 chibi-tts，如果已有 irodori-cpu 也一并接入），完成构建并发布空间。
 ```
 
 空间发布后：

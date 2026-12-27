@@ -37,7 +37,7 @@ from pathlib import Path
 
 HOME = Path.home()
 IRODORI = Path(os.environ.get("IRODORI_CPU", HOME / ".local" / "bin" / "irodori-cpu"))
-WORK = Path(os.environ.get("MUSE_TALK_WORK", HOME / "muse-talk" / "run"))
+WORK = Path(os.environ.get("MUSE_ALIVE_WORK", os.environ.get("MUSE_TALK_WORK", HOME / ".cache" / "muse-alive")))
 PORT = int(os.environ.get("MUSE_TALK_PORT", "47124"))
 BASE = f"http://127.0.0.1:{PORT}"
 KEEP_SECONDS = 24 * 60 * 60  # voice files older than this are removed

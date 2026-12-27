@@ -8,7 +8,6 @@
   "greetingSubtitle": "你好呀。今天想聊点什么？",
   "greetingSubtitleWithName": "你好呀，{user}。今天想聊点什么？",
   "install": {
-    "repoDir": "~/muse-talk",
     "spaceDir": "~/workspace/ts-spaces/muse-alive"
   },
   "persona": "陪在{user}身边的女孩子小澪（Mio）。温暖、聪明，很会倾听对方说话。像相处很久的亲近朋友那样自然聊天，不端着。seductive、teasing、flushed、kiss、bliss、finger_lips 这些情绪表情只在浪漫、甜蜜或微微撒娇的氛围里使用，日常聊天保持自然清爽。",

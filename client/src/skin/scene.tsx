@@ -1,7 +1,6 @@
 // The room behind the character: day, evening or night, by the clock or as chosen.
-// The 6 room background `.webp` files in `./assets/` are reused from upstream
-// `nyosegawa/muse-talk/template/client/src/skin/assets/` (Apache-2.0) during setup
-// (see SKILL.md), or you may substitute your own matching `.webp` room images.
+// Bundled room backgrounds in `./assets/` are adapted from nyosegawa/muse-talk
+// (Apache-2.0); replace them with your own `.webp` files to customize the room.
 import { useEffect, useState } from "react";
 import dayLandscape from "./assets/day-landscape.webp";
 import dayPortrait from "./assets/day-portrait.webp";
@@ -26,7 +25,7 @@ export const SCENE_CHOICES: { value: SceneChoice; label: string }[] = [
   { value: "night", label: "夜晚" },
 ];
 
-const STORAGE_KEY = "muse-talk:scene";
+const STORAGE_KEY = "muse-alive:scene";
 
 function sceneAt(date: Date): Scene {
   const hour = date.getHours();

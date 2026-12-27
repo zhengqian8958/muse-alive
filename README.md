@@ -40,7 +40,7 @@ To let you experience full-body actions and outfit switching out of the box, thi
 Everything runs inside **Muse (`muse.ai`)** — you don't need to manually place files or run build commands yourself. Just send this prompt to Muse and let it follow [`SKILL.md`](./SKILL.md) to set up the Space for you:
 
 ```text
-Please set up a Muse Space for me using https://github.com/zhengqian8958/muse-alive (follow its SKILL.md) together with the nyosegawa/muse-talk environment and room backgrounds. Use the bundled Mio character, 16 expressions, and 2 outfits as-is, configure voice synthesis (irodori-cpu if available, or chibi-tts as fallback), optionally localize the UI and subtitles into English, and build and publish the Space.
+Please set up a standalone Muse Space for me using https://github.com/zhengqian8958/muse-alive (follow its SKILL.md). Use the bundled Mio character, 16 expressions, 2 outfits, and room backgrounds as-is, configure voice synthesis (chibi-tts via fetch-chibi.py, plus irodori-cpu if available), optionally localize the UI and subtitles into English, and build and publish the Space.
 ```
 
 Once the Space is live:
