@@ -275,11 +275,13 @@ class TalkStore {
     const voiceOf = replyVoice(turn.id, segments, live);
     const fetch = (index: number, wait: number) => (this.state.voiceOn ? voiceOf(index, wait) : null);
 
-    // Kick off outfit transition & opening reaction immediately upon reply arrival.
+    // Kick off outfit transition immediately upon reply arrival; reaction actions
+    // begin when the first spoken segment actually starts.
     const firstEmotion = segments[0]?.emotion ?? "neutral";
     director.onReplyStart({
       outfitId: isReplay ? null : turn.outfitId,
       action: segments[0]?.action ?? turn.action,
+      turnAction: turn.action,
       emotion: firstEmotion,
     });
 
@@ -295,8 +297,10 @@ class TalkStore {
       if (!live()) return;
       const buffer = this.state.voiceOn ? (voice?.buffer ?? null) : null;
       director.onSegment({
+        index,
         emotion: segment.emotion,
-        action: segment.action ?? (index === 0 ? turn.action : null),
+        action: segment.action,
+        turnAction: turn.action,
       });
       this.set({
         mood: "speaking",

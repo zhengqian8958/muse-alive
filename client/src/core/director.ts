@@ -37,7 +37,7 @@ export type DirectorState = {
 
 const FIDGET_MIN_MS = 9_500;
 const FIDGET_MAX_MS = 16_500;
-const CLIP_END_SAFETY_MS = 5_500;
+const CLIP_END_SAFETY_MS = 8_000;
 
 function defaultActionFor(outfitId: string): string {
   const meta = getOutfit(outfitId);
@@ -62,6 +62,9 @@ class StageDirector {
   private speaking = false;
   private lastFidget: string | null = null;
   private queuedAfterEnterAction: string | null = null;
+  private outfitSwitchInitiated = false;
+  private turnPlayedActions = new Set<string>();
+  private turnHasExplicitAction = false;
   private fidgetTimer: ReturnType<typeof setTimeout> | undefined;
   private safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -157,14 +160,27 @@ class StageDirector {
     this.scheduleFidget();
   }
 
-  private playReaction(actionName: string, loop: boolean) {
+  private playReaction(actionName: string, loop: boolean, opts?: { forceRestart?: boolean }) {
     this.clearFidgetTimer();
     this.clearSafetyTimer();
-    const target = hasAsset(this.state.outfitId, actionName) ? actionName : defaultActionFor(this.state.outfitId);
-    const sameClip = this.state.actionName === target && this.state.phase === "reacting";
-    if (sameClip && this.state.loop === loop) return;
+    const base = defaultActionFor(this.state.outfitId);
+    const target = hasAsset(this.state.outfitId, actionName) ? actionName : base;
+    if (target === base) {
+      this.settleToIdle();
+      return;
+    }
 
-    const nextSeq = sameClip ? this.state.playSeq : this.state.playSeq + 1;
+    const sameClip = this.state.actionName === target && this.state.phase === "reacting";
+    if (sameClip && !opts?.forceRestart) {
+      if (this.state.loop === loop) return;
+      this.set({ loop });
+      if (!loop) {
+        this.armSafetyTimer(this.state.playSeq);
+      }
+      return;
+    }
+
+    const nextSeq = this.state.playSeq + 1;
     this.set({
       actionName: target,
       loop,
@@ -214,8 +230,10 @@ class StageDirector {
     this.queuedAfterEnterAction = null;
     if (queued) {
       const validated = resolveActionForOutfit(this.state.outfitId, queued);
-      if (validated && hasAsset(this.state.outfitId, validated)) {
-        this.playReaction(validated, this.speaking);
+      const base = defaultActionFor(this.state.outfitId);
+      if (validated && validated !== base && hasAsset(this.state.outfitId, validated)) {
+        this.turnPlayedActions.add(validated);
+        this.playReaction(validated, false);
         return;
       }
     }
@@ -226,6 +244,10 @@ class StageDirector {
 
   /** Called once when api.getState() finishes on page open. */
   syncInitialOutfit(outfitId: string | null | undefined) {
+    // Never clobber an outfit switch that started before getState() resolved.
+    if (this.outfitSwitchInitiated || this.state.pendingOutfitId || this.state.phase === "exiting") {
+      return;
+    }
     const resolved = resolveOutfitId(outfitId) ?? initialOutfitId();
     if (!resolved || resolved === this.state.outfitId) {
       // Same outfit: never interrupt the page-open intro entrance.
@@ -253,6 +275,7 @@ class StageDirector {
   ) {
     const resolved = resolveOutfitId(targetOutfitId);
     if (!resolved || !OUTFIT_ASSETS[resolved]) return;
+    this.outfitSwitchInitiated = true;
 
     if (opts?.persist) {
       void api.setOutfit({ outfitId: resolved }).catch(() => {
@@ -267,7 +290,7 @@ class StageDirector {
           this.queuedAfterEnterAction = opts.afterAction;
         } else {
           const valid = resolveActionForOutfit(resolved, opts.afterAction);
-          if (valid) this.playReaction(valid, this.speaking);
+          if (valid) this.playReaction(valid, false);
         }
       }
       return;
@@ -307,14 +330,19 @@ class StageDirector {
     }
     const valid = resolveActionForOutfit(this.state.outfitId, actionName);
     if (!valid || !hasAsset(this.state.outfitId, valid)) return;
-    this.playReaction(valid, false);
+    this.playReaction(valid, false, { forceRestart: true });
   }
 
   // ----- conversation hooks (called by TalkStore) -----
 
   onWaiting() {
     this.speaking = false;
-    if (this.state.phase === "exiting" || this.state.phase === "entering") return;
+    this.turnPlayedActions.clear();
+    this.turnHasExplicitAction = false;
+    if (this.state.phase === "exiting" || this.state.phase === "entering") {
+      this.queuedAfterEnterAction = null;
+      return;
+    }
     // Outfits with a dedicated `thinking` action animate thoughtfully while waiting for Muse's reply.
     const thinkingAction = pickDirectEmotionAction(this.state.outfitId, "thinking");
     if (thinkingAction && hasAsset(this.state.outfitId, thinkingAction)) {
@@ -327,57 +355,96 @@ class StageDirector {
   onReplyStart(args: {
     outfitId: string | null | undefined;
     action: string | null | undefined;
+    turnAction?: string | null | undefined;
     emotion: string;
   }) {
     this.speaking = true;
     this.clearFidgetTimer();
+    this.turnPlayedActions.clear();
 
     const targetOutfit = resolveOutfitId(args.outfitId);
     const activeOrPending = this.state.pendingOutfitId ?? this.state.outfitId;
     const effectiveOutfit = targetOutfit ?? activeOrPending;
-    const chosenAction =
-      resolveActionForOutfit(effectiveOutfit, args.action) ??
-      pickActionForEmotion(effectiveOutfit, args.emotion);
+    const explicitTurnAction = resolveActionForOutfit(effectiveOutfit, args.turnAction);
+    const explicitAction = resolveActionForOutfit(effectiveOutfit, args.action) ?? explicitTurnAction;
+    this.turnHasExplicitAction = Boolean(explicitTurnAction);
 
+    // Kick off outfit transition immediately upon reply arrival (while voice is fetched).
+    // Without an outfit switch, wait for the first spoken segment to start the reaction
+    // so it plays once in sync with speech instead of restarting during voice wait.
     if (targetOutfit && targetOutfit !== activeOrPending) {
+      const chosenAction = explicitAction ?? pickActionForEmotion(effectiveOutfit, args.emotion);
       this.switchOutfit(targetOutfit, { afterAction: chosenAction, persist: false });
       return;
     }
 
     if (this.state.phase === "exiting" || this.state.phase === "entering") {
+      const chosenAction = explicitAction ?? pickActionForEmotion(effectiveOutfit, args.emotion);
       this.queuedAfterEnterAction = chosenAction;
-      return;
     }
-    this.playReaction(chosenAction, true);
   }
 
-  onSegment(args: { emotion: string; action: string | null | undefined }) {
+  onSegment(args: {
+    index: number;
+    emotion: string;
+    action: string | null | undefined;
+    turnAction?: string | null | undefined;
+  }) {
     this.speaking = true;
     this.clearFidgetTimer();
 
     const effectiveOutfit = this.state.pendingOutfitId ?? this.state.outfitId;
-    const chosenAction =
-      resolveActionForOutfit(effectiveOutfit, args.action) ??
-      pickActionForEmotion(effectiveOutfit, args.emotion);
+    const base = defaultActionFor(effectiveOutfit);
+    const explicitSegmentAction = resolveActionForOutfit(effectiveOutfit, args.action);
+    const explicitTurnAction =
+      args.index === 0 ? resolveActionForOutfit(effectiveOutfit, args.turnAction) : null;
+
+    let chosenAction: string | null = null;
+    if (explicitSegmentAction) {
+      chosenAction = explicitSegmentAction;
+    } else if (explicitTurnAction) {
+      chosenAction = explicitTurnAction;
+    } else if (args.index === 0 || !this.turnHasExplicitAction) {
+      chosenAction = pickActionForEmotion(effectiveOutfit, args.emotion);
+    }
+
+    if (!chosenAction) return;
 
     if (this.state.phase === "exiting" || this.state.phase === "entering") {
-      this.queuedAfterEnterAction = chosenAction;
+      // Preserve an already-queued action unless a later segment explicitly requests a new one.
+      if (explicitSegmentAction || !this.queuedAfterEnterAction) {
+        this.queuedAfterEnterAction = chosenAction;
+      }
       return;
     }
-    this.playReaction(chosenAction, true);
+
+    if (chosenAction === base) {
+      // Let an in-flight one-shot reaction finish its cycle cleanly instead of cutting it off.
+      if (this.state.phase === "reacting" && !this.state.loop && this.state.actionName !== base) {
+        return;
+      }
+      this.settleToIdle();
+      return;
+    }
+
+    // Play each distinct reaction at most once per turn (one clean cycle -> settle to idle).
+    if (this.turnPlayedActions.has(chosenAction)) return;
+    this.turnPlayedActions.add(chosenAction);
+    this.playReaction(chosenAction, false);
   }
 
   onSpeechEnd() {
     this.speaking = false;
     if (this.state.phase === "exiting" || this.state.phase === "entering") {
-      this.queuedAfterEnterAction = null;
       return;
     }
     const base = defaultActionFor(this.state.outfitId);
     if (this.state.phase === "reacting" && this.state.actionName !== base) {
-      // Let the current 3s seamless loop finish cleanly back to the anchor pose, then return to idle.
-      this.set({ loop: false });
-      this.armSafetyTimer(this.state.playSeq, 4_200);
+      if (this.state.loop) {
+        // Let any looping reaction finish its current cycle cleanly back to the anchor pose.
+        this.set({ loop: false });
+        this.armSafetyTimer(this.state.playSeq, 4_200);
+      }
       return;
     }
     this.settleToIdle();
@@ -398,11 +465,6 @@ class StageDirector {
       return;
     }
     if (this.state.phase === "fidget" || this.state.phase === "reacting") {
-      if (this.speaking) {
-        // Still speaking: keep looping the current reaction or fallback to idle.
-        this.set({ loop: true });
-        return;
-      }
       this.settleToIdle();
     }
   }

@@ -17,6 +17,22 @@ type SlotClip = {
   seq: number;
 };
 
+function normalizeMediaUrl(url: string): string {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  try {
+    const base = typeof document !== "undefined" ? document.baseURI : window.location.href;
+    return new URL(url, base).href;
+  } catch {
+    return url;
+  }
+}
+
+function isClipReadyInElement(el: HTMLVideoElement, clipSrc: string): boolean {
+  if (el.readyState < 2 || !el.currentSrc) return false;
+  return normalizeMediaUrl(el.currentSrc) === normalizeMediaUrl(clipSrc);
+}
+
 /** Writes the voice's loudness to --level on the element, every frame. */
 function useVoiceLevel(active: boolean) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -73,6 +89,7 @@ export function Stage({
   const activeSlotRef = useRef<0 | 1>(0);
   const slotsRef = useRef<[SlotClip | null, SlotClip | null]>([null, null]);
   const latestSeqRef = useRef<number>(dir.playSeq);
+  const promotedSeqRef = useRef<number>(0);
 
   activeSlotRef.current = activeSlot;
   slotsRef.current = slots;
@@ -86,29 +103,51 @@ export function Stage({
     const curIdx = activeSlotRef.current;
     const curClip = slotsRef.current[curIdx];
 
-    // Case 1: Same clip already active, only `loop` changed (e.g. speech ended -> finish current cycle).
-    if (curClip && curClip.src === targetSrc && curClip.seq === dir.playSeq) {
-      if (curClip.loop !== dir.loop) {
-        const el = videoRefs.current[curIdx];
-        if (el) el.loop = dir.loop;
-        setSlots((prev) => {
-          const next: [SlotClip | null, SlotClip | null] = [prev[0], prev[1]];
-          const item = next[curIdx];
-          if (item) next[curIdx] = { ...item, loop: dir.loop };
-          return next;
-        });
+    // Case 1: Same clip already active.
+    if (curClip && curClip.src === targetSrc) {
+      const el = videoRefs.current[curIdx];
+      if (curClip.seq === dir.playSeq) {
+        // Only `loop` changed (e.g. speech ended -> finish current cycle).
+        if (curClip.loop !== dir.loop) {
+          if (el) el.loop = dir.loop;
+          setSlots((prev) => {
+            const next: [SlotClip | null, SlotClip | null] = [prev[0], prev[1]];
+            const item = next[curIdx];
+            if (item) next[curIdx] = { ...item, loop: dir.loop };
+            return next;
+          });
+        }
+        return;
       }
+      // Same URL explicitly re-triggered (bumped playSeq): restart cleanly in place.
+      promotedSeqRef.current = dir.playSeq;
+      if (el) {
+        el.muted = true;
+        el.loop = dir.loop;
+        try {
+          el.currentTime = 0;
+        } catch {
+          // Ignore seek error if stream is not yet seekable.
+        }
+        void el.play().catch(() => {});
+      }
+      setSlots((prev) => {
+        const next: [SlotClip | null, SlotClip | null] = [prev[0], prev[1]];
+        next[curIdx] = { src: targetSrc, loop: dir.loop, seq: dir.playSeq };
+        return next;
+      });
       return;
     }
 
     // Case 2: Cold mount — load directly into slot 0.
     if (!curClip) {
+      activeSlotRef.current = 0;
       setSlots([{ src: targetSrc, loop: dir.loop, seq: dir.playSeq }, null]);
       setActiveSlot(0);
       return;
     }
 
-    // Case 3: New clip — load into the standby buffer, then swap on ready.
+    // Case 3: New clip — load into the standby buffer, then swap once its own frames are ready.
     const nextIdx: 0 | 1 = curIdx === 0 ? 1 : 0;
     setSlots((prev) => {
       const next: [SlotClip | null, SlotClip | null] = [prev[0], prev[1]];
@@ -119,30 +158,35 @@ export function Stage({
 
   const handleSlotReady = useCallback((idx: 0 | 1, clip: SlotClip) => {
     const el = videoRefs.current[idx];
-    // Ignore stale loads from superseded clips.
+    if (!el) return;
+    // Ignore stale loads from superseded clips or a previous src still clearing out.
     if (clip.seq !== latestSeqRef.current) return;
+    if (!isClipReadyInElement(el, clip.src)) return;
+    // Promote / start each playSeq at most once so onLoadedData + onCanPlay never re-seek to 0.
+    if (promotedSeqRef.current === clip.seq) return;
 
-    const isPromoting = idx !== activeSlotRef.current;
-    if (el) {
-      el.muted = true;
-      el.loop = clip.loop;
-      if (isPromoting && el.currentTime > 0.05) {
-        try {
-          el.currentTime = 0;
-        } catch {
-          // Ignore seek error if stream is not yet seekable.
-        }
+    const prevIdx = activeSlotRef.current;
+    const isPromoting = idx !== prevIdx;
+    promotedSeqRef.current = clip.seq;
+
+    el.muted = true;
+    el.loop = clip.loop;
+    if (isPromoting && el.currentTime > 0.05) {
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore seek error if stream is not yet seekable.
       }
-      void el.play().catch(() => {});
     }
+    void el.play().catch(() => {});
 
     setHasFirstFrame(true);
     setVideoFailed(false);
 
     if (isPromoting) {
-      const prevIdx = activeSlotRef.current;
-      const prevEl = videoRefs.current[prevIdx];
+      activeSlotRef.current = idx;
       setActiveSlot(idx);
+      const prevEl = videoRefs.current[prevIdx];
       if (prevEl) {
         prevEl.pause();
       }
@@ -151,7 +195,8 @@ export function Stage({
 
   // Whenever a slot receives a clip, ensure playback starts — and if the standby
   // <video> already holds the exact same cached URL (e.g. returning to idle_01_blink),
-  // browser won't re-fire onLoadedData, so promote it immediately when readyState >= 2.
+  // browser won't re-fire onLoadedData, so promote it immediately once its own
+  // currentSrc matches and readyState >= 2.
   useEffect(() => {
     if (reducedMotion) return;
     for (const idx of [0, 1] as const) {
@@ -159,12 +204,26 @@ export function Stage({
       const el = videoRefs.current[idx];
       if (!clip || !el) continue;
       el.muted = true;
-      el.loop = clip.loop;
+      if (clip.seq === latestSeqRef.current) {
+        el.loop = clip.loop;
+      }
       if (idx === activeSlot) {
-        void el.play().catch(() => {
-          // Autoplay promise may reject before user gesture; muted videos normally succeed.
-        });
-      } else if (clip.seq === latestSeqRef.current && el.readyState >= 2) {
+        if (
+          clip.seq === latestSeqRef.current &&
+          promotedSeqRef.current !== clip.seq &&
+          isClipReadyInElement(el, clip.src)
+        ) {
+          handleSlotReady(idx, clip);
+        } else if (clip.seq === latestSeqRef.current && !el.ended) {
+          void el.play().catch(() => {
+            // Autoplay promise may reject before user gesture; muted videos normally succeed.
+          });
+        }
+      } else if (
+        clip.seq === latestSeqRef.current &&
+        promotedSeqRef.current !== clip.seq &&
+        isClipReadyInElement(el, clip.src)
+      ) {
         handleSlotReady(idx, clip);
       }
     }
@@ -172,7 +231,10 @@ export function Stage({
 
   const handleSlotEnded = useCallback((idx: 0 | 1, clip: SlotClip) => {
     if (idx !== activeSlotRef.current) return;
+    if (clip.seq !== latestSeqRef.current) return;
     if (clip.loop) return;
+    const el = videoRefs.current[idx];
+    if (el && el.currentSrc && normalizeMediaUrl(el.currentSrc) !== normalizeMediaUrl(clip.src)) return;
     director.onClipEnded(clip.seq);
   }, []);
 
@@ -221,7 +283,7 @@ export function Stage({
               const isActive = idx === activeSlot && hasFirstFrame && !videoFailed;
               return (
                 <video
-                  key={`slot-${idx}`}
+                  key={`slot-${idx}-${clip.src}`}
                   className={`idle-anim ${isActive ? "is-active" : "is-standby"}`}
                   src={clip.src}
                   autoPlay
