@@ -1,0 +1,14 @@
+Muse Alive
+Copyright 2026 Muse Alive / Desktop Doll Authors
+
+This project extends and adapts the Muse Space chat template from:
+- nyosegawa/muse-talk (https://github.com/nyosegawa/muse-talk), licensed under
+  the Apache License, Version 2.0.
+
+Third-party voice runtimes referenced by this template (irodori-cpu, chibi-tts /
+chibi-runtime) remain subject to their respective upstream licenses.
+
+All Mio (小澪) character imagery, facial expressions, full-body animations, and
+related character assets under `client/src/character/` are NOT covered by the
+Apache-2.0 code license and remain the property of the Desktop Doll / Muse Alive
+authors, governed by `ASSETS_LICENSE.md`.

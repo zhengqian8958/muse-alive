@@ -1,0 +1,8 @@
+{
+  "description": "Muse Alive · 小澪（Mio）：全身透明动态常驻舞台、AI 主动氛围换装与动作演出、日语语音回复与中文字幕、16 情绪表情徽章。",
+  "entry": "client/dist/index.html",
+  "name": "Muse Alive · 小澪",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "muse-alive"
+}

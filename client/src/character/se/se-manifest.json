@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "note": "动作与环境音效 cue 定义表（全年龄日常陪伴版）。素材建议使用干净的真实录音切片，避免廉价合成音。将切片文件放入 client/src/character/se/ 并在对应 layer 的 files 数组中登记文件名，构建时会自动生成静态导入映射（见 README.md）。files 为空时对应 cue 静默降级，不影响正常对话。",
+  "intensityGain": {
+    "daily": 0.35,
+    "playful": 0.65,
+    "sweet": 0.9,
+    "note": "强度三档整体增益：daily（日常轻）/ playful（轻快中）/ sweet（贴近暖）。"
+  },
+  "cues": [
+    {
+      "id": "pat",
+      "label": "轻抚摸头",
+      "intensity": "daily",
+      "cooldownMs": 6000,
+      "note": "轻柔的发丝或布料轻抚声，适合摸头、安抚、贴近安慰的场景。",
+      "repeat": { "times": 2, "intervalMs": [900, 750], "gainDecay": 0.9 },
+      "layers": [
+        { "role": "brush", "label": "轻抚", "gain": 0.45, "files": [] }
+      ]
+    },
+    {
+      "id": "cloth",
+      "label": "衣物摩挲",
+      "intensity": "daily",
+      "cooldownMs": 7000,
+      "note": "整理衣领、换装、轻摆裙摆或调整坐姿时的柔和布料摩擦声。",
+      "layers": [
+        { "role": "fabric", "label": "布料", "gain": 0.5, "files": [] }
+      ]
+    },
+    {
+      "id": "footstep",
+      "label": "轻快脚步",
+      "intensity": "daily",
+      "cooldownMs": 7000,
+      "note": "室内轻快的两三步走动声，适合走近、换装登场或小跑过来。",
+      "repeat": { "times": 3, "intervalMs": [460, 380], "gainDecay": 0.92 },
+      "layers": [
+        { "role": "step", "label": "脚步", "gain": 0.45, "files": [] }
+      ]
+    },
+    {
+      "id": "tea",
+      "label": "茶杯轻放",
+      "intensity": "daily",
+      "cooldownMs": 10000,
+      "note": "陶瓷茶杯轻放桌面或倒茶的居家白噪音，适合午后闲聊与休息提醒。",
+      "layers": [
+        { "role": "cup", "label": "杯盏", "gain": 0.5, "files": [] }
+      ]
+    },
+    {
+      "id": "giggle",
+      "label": "轻笑气息",
+      "intensity": "playful",
+      "cooldownMs": 6000,
+      "note": "俏皮的轻笑或掩唇笑声点缀，适合开玩笑、夸奖和轻松互动。",
+      "layers": [
+        { "role": "laugh", "label": "轻笑", "gain": 0.55, "files": [] }
+      ]
+    },
+    {
+      "id": "sigh",
+      "label": "放松轻叹",
+      "intensity": "daily",
+      "cooldownMs": 8000,
+      "note": "伸懒腰、犯困或松一口气时的柔和呼吸声。",
+      "layers": [
+        { "role": "breath", "label": "轻叹", "gain": 0.5, "files": [] }
+      ]
+    },
+    {
+      "id": "clap",
+      "label": "开心拍手",
+      "intensity": "playful",
+      "cooldownMs": 7000,
+      "note": "轻快清脆的拍手声，适合庆祝、加油打气与开心回应。",
+      "repeat": { "times": 2, "intervalMs": [340, 290], "gainDecay": 0.92 },
+      "layers": [
+        { "role": "clap", "label": "拍手", "gain": 0.55, "files": [] }
+      ]
+    },
+    {
+      "id": "heart_pop",
+      "label": "心动轻响",
+      "intensity": "sweet",
+      "cooldownMs": 8000,
+      "note": "柔和清透的铃音或轻柔提示音，适合脸红、比心与温柔晚安时刻。",
+      "layers": [
+        { "role": "chime", "label": "铃音", "gain": 0.5, "files": [] }
+      ]
+    }
+  ]
+}

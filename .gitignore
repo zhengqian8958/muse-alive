@@ -1,0 +1,16 @@
+node_modules/
+client/dist/
+server/dist/
+app.db
+app.db-shm
+app.db-wal
+voice/
+shared/voice/
+audits/
+.harness/
+.space-build/
+.space-build-cloudflare/
+.space-build-cvm/
+*.tsbuildinfo*
+__pycache__/
+*.pyc

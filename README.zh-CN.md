@@ -1,0 +1,69 @@
+# Muse Alive — 全身动态 AI 伴侣空间（内置 Mio 免费示例资产）
+
+[English](./README.md) | **中文** | [日本語](./README.ja.md)
+
+[![Code License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](./LICENSE)
+[![Assets License: CC BY-NC-ND 4.0](https://img.shields.io/badge/Mio%20Assets-CC%20BY--NC--ND%204.0-orange.svg)](./ASSETS_LICENSE.md)
+
+> 基于 [`nyosegawa/muse-talk`](https://github.com/nyosegawa/muse-talk) 深度升级的 **Muse 空间开源模板** —— 把静态立绘聊天室，升级为**全身透明动态舞台 + AI 主动氛围换装 + 动作状态机演出 + 16 情绪表情徽章**。
+
+<!-- TODO: 发布前替换为 10~15 秒实机演示 GIF 或视频封面（展示：发消息 -> 日语语音+中文字幕+表情切换 -> 主动退场换装再入场） -->
+<!-- ![Muse Alive Demo](./docs/demo.gif) -->
+
+---
+
+## 核心特性
+
+- **全身透明动态常驻舞台**：待机、思考、说话全程播放透明通道 WebM（VP9 Alpha）全身动画，采用 **A/B 双 `<video>` 缓冲**，切换动作零闪屏、零黑帧。
+- **AI 主动氛围换装与动作导演协议**：服务端实时把当前穿搭、衣柜清单和可表演动作注入 Muse Agent；角色在一次回复中即可自主决定动作与换装（自动编排 `trans_exit` → 切换服装 → `trans_enter` → 表演目标动作），支持首次开屏探头入场与 80/20 待机随机微动作池。
+- **16 情绪表情徽章 + 双语字幕**：自然日语语音回复 + 干净中文字幕，气泡旁同步展示随声压律动的 16 情绪表情徽章。
+- **开箱即用的语音后期链与动作音效混音器**：内置可选 `ffmpeg` 语音后期链（温暖 EQ、去齿音、轻压缩、小房间混响与 −17.5 LUFS 响度归一化），以及支持台词优先自动压低（Ducking）的 Web Audio 音效引擎。
+
+---
+
+## 内置免费示例资产：Mio（小澪）
+
+为方便你**零成本直接体验完整的换装与全身动态演出**，本仓库免费附带主线角色 **Mio（小澪）** 的非商用示例资产包：
+
+| 资产内容 | 规格与数量 | 预览 |
+|---|---|---|
+| **16 情绪差分表情包** | `512×512` WebP × 16（10 基础情绪 + 6 甜蜜/微醺互动情绪） | <img src="./client/src/character/faces/happy.webp" width="96" alt="Mio Happy" /> |
+| **服装 1：午后云朵 · 居家针织** (`steam_lng_0034`) | 8 个日常/反应全身循环 + 探头入场 + 进退场过渡 WebM | <img src="./client/src/character/actions/steam_lng_0034/ui/card_portrait.webp" width="96" alt="午后云朵居家针织" /> |
+| **服装 2：晴日微风 · 学院网球装** (`steam_hom_0087`) | 8 个日常/反应全身循环 + 进退场过渡 WebM | <img src="./client/src/character/actions/steam_hom_0087/ui/card_portrait.webp" width="96" alt="晴日微风学院网球装" /> |
+
+> **版权边界提示**：本仓库**源代码**采用 Apache-2.0 开源，你可以自由二开、替换为自己的角色并用于个人或商业项目；但上述 **Mio 角色形象、16 张表情与 2 套全身动画**仅限**个人非商业学习与演示**，详见 [`ASSETS_LICENSE.md`](./ASSETS_LICENSE.md)。
+
+---
+
+## 快速开始（直接让 Muse 帮你安装）
+
+所有托管、依赖与构建都会由 **Muse（`muse.ai`）** 自动完成，无需手动搬运文件或执行命令行。打开 Muse 对话框，直接把下面这段提示词发给它即可（仓库内置 [`SKILL.md`](./SKILL.md) 供 Muse 自动读取执行）：
+
+```text
+请按 https://github.com/zhengqian8958/muse-alive 里的 SKILL.md 帮我搭建一个 Muse Alive 空间，并复用 nyosegawa/muse-talk 的运行环境和房间背景图。直接使用仓库内置的小澪（Mio）形象、16 张表情包和 2 套服装动画，帮我配好语音（优先 irodori-cpu，未安装则用 chibi-tts 备用），完成构建并发布空间。
+```
+
+空间发布后：
+- 点击右上角 **设置**，随时自定义**她怎么称呼你**或修改她的名字。
+- 点击 **衣柜与动作**，可以手动换装和试播全身动作；也可以直接聊天，等她根据话题氛围自己走出去换衣服再回来。
+- **想换成你自己的角色、音色或服装？** 直接在 Muse 对话里发给它你的立绘或 WebM 动画包，让 Muse 帮你替换并重新发布即可。*（部署流程与自定义资产规格可参考 [`SKILL.md`](./SKILL.md)、[`actions/README.md`](./client/src/character/actions/README.md) 与 [`se/README.md`](./client/src/character/se/README.md)。）*
+
+---
+
+## 关联项目与定制服务
+
+**Muse Alive** 既是一个完整可玩的开源 AI 伴侣舞台，也是以下两个正式作品的免费样板间：
+
+| 版本 | 定位 | 核心体验 | 获取方式 |
+|---|---|---|---|
+| **Muse Alive**（本仓库） | 开源样板间 / Muse 空间模板 | 网页/Muse 聊天室、透明全身舞台、AI 主动换装、Mio 2 套免费体验装 | **免费开源（当前仓库）** |
+| **桌面伴侣完整版**（Steam 开发中） | 零配置 Windows 桌面常驻伴侣 | 双击即用无需配环境、**桌面像素级鼠标穿透**、超低显存占用（<30MB）、**6 套精品高清服装与限定解锁穿搭**、四分区触摸互动、番茄钟专注、完整多语配音与创意工坊 | [**关注 @zaynxsh 获取上架动态**](https://x.com/zaynxsh) |
+| **「立绘成精」定制版** | 原创角色 / OC 动态资产定制 | **把你自己的原创立绘 / OC / 虚拟形象做成同等丝滑的透明全身动态资产包**（高度锁脸、发丝级干净抠图、无缝循环动作 + 进退场换装过渡），**成品可直接交由 Muse 装进 Muse Alive 或接入桌面端** | [**X (@zaynxsh) 作品展示与私信定制**](https://x.com/zaynxsh) |
+
+---
+
+## 开源协议与致谢
+
+- **源代码协议**：[Apache License 2.0](./LICENSE)
+- **Mio 示例资产许可**（`client/src/character/`）：[CC BY-NC-ND 4.0（非商用体验授权）](./ASSETS_LICENSE.md)
+- **鸣谢与声明**：详见 [`NOTICE`](./NOTICE)。基于 [`nyosegawa/muse-talk`](https://github.com/nyosegawa/muse-talk)（Apache-2.0）扩展构建，语音合成支持 `irodori-cpu` 与 `chibi-tts`。

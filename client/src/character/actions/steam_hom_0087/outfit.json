@@ -1,0 +1,18 @@
+{
+  "id": "steam_hom_0087",
+  "name": "晴日微风 · 学院网球装",
+  "nameJa": "プレッピースタイル・テニスウェア",
+  "description": "藏青撞色针织马甲搭配白色 Polo 衫与百褶网球裙，扎起元气高马尾，在晴朗午后为你带来清爽明快的活力陪伴。",
+  "scenePersona": "晴朗午后的学院网球场微风气息，扎着元气高马尾、身穿藏青学院风针织马甲与白色百褶裙的明朗少女，带来阳光活力与微甜俏皮的陪伴。",
+  "tags": ["preppy", "tennis", "sporty", "ponytail", "pleated_skirt", "energetic"],
+  "defaultAction": "idle_01_blink",
+  "moodMap": {
+    "idle": ["idle_01_blink", "idle_02_relaxed"],
+    "happy": ["react_happy", "idle_02_relaxed", "idle_03_showcase"],
+    "shy": ["react_shy", "idle_01_blink", "idle_02_relaxed"],
+    "love": ["react_love", "idle_01_blink", "idle_02_relaxed"],
+    "surprised": ["react_surprised", "idle_03_showcase"],
+    "sleepy": ["idle_04_sleepy", "idle_01_blink", "idle_02_relaxed"],
+    "talking": ["idle_02_relaxed", "react_happy", "idle_03_showcase", "idle_01_blink"]
+  }
+}

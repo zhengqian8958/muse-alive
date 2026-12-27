@@ -1,0 +1,18 @@
+{
+  "id": "steam_lng_0034",
+  "name": "午后云朵 · 居家针织",
+  "nameJa": "午後の雲・ニットルームウェア",
+  "description": "软糯透气的奶白色连帽针织居家套装配同色短袜，在惬意的午后与深夜为你带来温柔治愈的陪伴。",
+  "scenePersona": "午后居家慵懒时刻，穿着柔软针织套装与短袜，在窗边享受静谧放松的陪伴时光。",
+  "tags": ["lounge", "knitwear", "white", "cozy", "home"],
+  "defaultAction": "idle_01_blink",
+  "moodMap": {
+    "idle": ["idle_01_blink", "idle_02_relaxed"],
+    "happy": ["react_happy", "idle_02_relaxed", "idle_03_showcase"],
+    "shy": ["react_shy", "idle_01_blink", "idle_02_relaxed"],
+    "love": ["react_love", "idle_01_blink", "idle_02_relaxed"],
+    "surprised": ["react_surprised", "idle_03_showcase"],
+    "sleepy": ["idle_04_sleepy", "idle_01_blink", "idle_02_relaxed"],
+    "talking": ["idle_02_relaxed", "react_happy", "idle_03_showcase", "idle_01_blink"]
+  }
+}

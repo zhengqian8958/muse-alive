@@ -1,0 +1,79 @@
+[
+  {
+    "name": "idle_01_blink",
+    "file": "animations/idle_01_blink.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "待机呼吸眨眼"
+  },
+  {
+    "name": "idle_02_relaxed",
+    "file": "animations/idle_02_relaxed.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "双手插兜慵懒转身，眼神温柔流转"
+  },
+  {
+    "name": "idle_03_showcase",
+    "file": "animations/idle_03_showcase.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "抬起左手将发丝挽至耳后并展露甜美笑容"
+  },
+  {
+    "name": "idle_04_sleepy",
+    "file": "animations/idle_04_sleepy.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "午后窗边慵懒打哈欠并抬手遮嘴"
+  },
+  {
+    "name": "react_happy",
+    "file": "animations/react_happy.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "窗边午后开心拍手并微微前倾"
+  },
+  {
+    "name": "react_love",
+    "file": "animations/react_love.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "双手在胸前比出爱心手势并随身体轻摆"
+  },
+  {
+    "name": "react_shy",
+    "file": "animations/react_shy.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "双手腹前交叠绞指害羞侧倾"
+  },
+  {
+    "name": "react_surprised",
+    "file": "animations/react_surprised.webm",
+    "poster": "anchor.webp",
+    "loop": true,
+    "use": "双眼圆睁双手快速抬起捂嘴并轻微后仰"
+  },
+  {
+    "name": "intro_peek_enter",
+    "file": "animations/intro_peek_enter.webm",
+    "poster": "anchor.webp",
+    "loop": false,
+    "use": "探头入场动画"
+  },
+  {
+    "name": "trans_enter",
+    "file": "animations/trans_enter.webm",
+    "poster": "anchor.webp",
+    "loop": false,
+    "use": "迈着轻快小碎步从右侧入画，带着温柔笑意自然停步"
+  },
+  {
+    "name": "trans_exit",
+    "file": "animations/trans_exit.webm",
+    "poster": "anchor.webp",
+    "loop": false,
+    "use": "微微侧头轻眨眼示意告别，随后转身向右缓缓走出画面"
+  }
+]
