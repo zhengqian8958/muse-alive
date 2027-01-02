@@ -8,13 +8,19 @@
 import { api } from "../api";
 import { voiceFileName, type Segment } from "../../../server/src/talk";
 import { decodePcm, decodeWav } from "./audio";
+import { LruCache, pollDelayMs } from "./voice-cache";
 
 export type VoiceSource = "irodori" | "chibi" | "text";
 /** A sentence ready to be said; without a buffer it is only shown. */
 export type Voice = { buffer: AudioBuffer | null; source: VoiceSource };
 
-const POLL_MS = 450;
 const SILENT: Voice = { buffer: null, source: "text" };
+const VOICE_CACHE_LIMIT = 24;
+const voiceCache = new LruCache<string, { buffer: AudioBuffer; source: VoiceSource }>(VOICE_CACHE_LIMIT);
+
+export function clearVoiceCache(): void {
+  voiceCache.clear();
+}
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,9 +37,14 @@ function serverIsAway(status: string | null): boolean {
   }
 }
 
-/** The agent's voice for a sentence, or null if it does not come within `wait` ms. */
+/**
+ * The agent's voice for a sentence, or null if it does not come within `wait` ms.
+ * When `wait <= 0` (e.g. replaying an older turn), performs a single check with
+ * no polling loop so missing/expired files fall back immediately.
+ */
 async function agentVoice(name: string, wait: number, live: () => boolean): Promise<AudioBuffer | null> {
-  const deadline = Date.now() + wait;
+  const deadline = Date.now() + Math.max(0, wait);
+  let attempt = 0;
   while (live()) {
     try {
       const file = await api.readVoice({ name });
@@ -42,8 +53,10 @@ async function agentVoice(name: string, wait: number, live: () => boolean): Prom
     } catch {
       // asked again until the deadline
     }
-    if (Date.now() > deadline) return null;
-    await sleep(POLL_MS);
+    if (wait <= 0 || Date.now() >= deadline) return null;
+    const remaining = deadline - Date.now();
+    await sleep(Math.min(pollDelayMs(attempt), remaining));
+    attempt += 1;
   }
   return null;
 }
@@ -64,11 +77,25 @@ export function replyVoice(turnId: number, segments: Segment[], live: () => bool
   return async (index: number, wait: number): Promise<Voice> => {
     const segment = segments[index];
     if (!segment) return SILENT;
+
+    const cacheKey = `${turnId}:${index}`;
+    const cached = voiceCache.get(cacheKey);
+    if (cached) return cached;
+
     if (!spare) {
       const buffer = await agentVoice(voiceFileName(turnId, index), wait, live);
-      if (buffer) return { buffer, source: "irodori" };
+      if (buffer) {
+        const result = { buffer, source: "irodori" as const };
+        voiceCache.set(cacheKey, result);
+        return result;
+      }
       spare = true;
     }
-    return live() ? spareVoice(segment.text) : SILENT;
+    if (!live()) return SILENT;
+    const result = await spareVoice(segment.text);
+    if (result.buffer) {
+      voiceCache.set(cacheKey, { buffer: result.buffer, source: result.source });
+    }
+    return result;
   };
 }

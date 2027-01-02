@@ -5,8 +5,8 @@
 ```text
 client/src/character/actions/
 └── <outfit_id>/
-    ├── outfit.json           # 服装元数据（名称、氛围描述、标签、defaultAction、moodMap）
-    ├── actions.json          # 动作清单（name、file、poster、loop、use）
+    ├── outfit.json           # 服装元数据（名称、氛围描述、标签、defaultAction、moodMap，可选 order 排序权重）
+    ├── actions.json          # 动作清单（name、file、可选 fileSafari、poster、loop、use）
     ├── anchor.webp           # 透明背景静态兜底立绘（与视频同画幅）
     ├── ui/
     │   ├── avatar_icon.webp  # 顶栏方形/圆形头像（推荐 256×256）
@@ -29,7 +29,8 @@ client/src/character/actions/
 
 ## 视频规格建议
 
-- **封装与编码**：WebM（VP9 + Alpha 透明通道，如 `libvpx-vp9` + `yuva420p`）
+- **封装与编码**：WebM（VP9 + Alpha 透明通道，如 `libvpx-vp9` + `yuva420p`）。如需兼容 iOS/macOS Safari 透明播放，可在同目录放置同名 HEVC Alpha `.mov`/`.mp4`（或在 `actions.json` 中填写 `fileSafari`），`sync-outfits.mjs` 会自动生成双 `<source>` 兼容映射
+- **衣柜排序**：在 `outfit.json` 中添加数字字段 `"order": 0` 即可自定义展示顺序与默认首发服装（数值越小越靠前）
 - **帧率与时长**：20–24 fps；待机/反应动作 2.5–3.5 秒无缝循环，进退场过渡 1.5–2.5 秒
 - **分辨率与体积**：人物竖幅宽约 400–550 px，单文件控制在 300 KB – 1 MB 之间
 - **一致性要求**：同一套服装内所有动作与 `anchor.webp` 保持统一画幅与脚底基准线，避免双缓冲切换时画面跳动

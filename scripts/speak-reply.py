@@ -23,7 +23,6 @@ reads that sentence with the spare voice instead of waiting.
 Only the Python standard library is used.
 """
 import argparse
-import fcntl
 import json
 import os
 import signal
@@ -33,7 +32,13 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows local tests; Muse VMs run Linux with fcntl
+    fcntl = None  # type: ignore[assignment]
 
 HOME = Path.home()
 IRODORI = Path(os.environ.get("IRODORI_CPU", HOME / ".local" / "bin" / "irodori-cpu"))
@@ -41,6 +46,7 @@ WORK = Path(os.environ.get("MUSE_ALIVE_WORK", os.environ.get("MUSE_TALK_WORK", H
 PORT = int(os.environ.get("MUSE_TALK_PORT", "47124"))
 BASE = f"http://127.0.0.1:{PORT}"
 KEEP_SECONDS = 24 * 60 * 60  # voice files older than this are removed
+MAX_SERVE_LOG_BYTES = 2 * 1024 * 1024
 EMOTIONS = {"neutral", "happy", "laugh", "shy", "surprised", "sad", "angry", "thinking", "troubled", "sleepy",
             "seductive", "teasing", "flushed", "kiss", "bliss", "finger_lips"}
 
@@ -54,6 +60,8 @@ class Config:
         self.model = irodori.get("model", "irodori-tts-v5-mf")
         self.styles: dict[str, str] = data["voice"].get("styleByEmotion", {})
         self.speed = irodori.get("speed")
+        raw_seed = irodori.get("seed")
+        self.seed = int(raw_seed) if isinstance(raw_seed, int) else None
         self.tuning: dict = data["voice"].get("tuning", {})
         space = Path(os.environ.get("MUSE_TALK_SPACE", data["install"]["spaceDir"])).expanduser()
         self.out = space / "shared" / "voice"
@@ -101,11 +109,20 @@ def stop_server() -> None:
         time.sleep(0.2)
 
 
+def rotate_log_if_large(log_path: Path, max_bytes: int = MAX_SERVE_LOG_BYTES) -> None:
+    try:
+        if log_path.exists() and log_path.stat().st_size > max_bytes:
+            os.replace(log_path, log_path.with_name(f"{log_path.name}.prev"))
+    except OSError:
+        pass
+
+
 def ensure_server(cfg: Config) -> dict:
     """Make sure the server runs with the character's voice. Returns what it did."""
     WORK.mkdir(parents=True, exist_ok=True)
     with open(WORK / "serve.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)  # two replies at once start one server
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # two replies at once start one server
         if healthy() and running_voice() == str(cfg.voice_file):
             # An earlier run may have been cut off while the server started,
             # leaving "starting" behind, which sends the page to the spare voice.
@@ -121,12 +138,14 @@ def ensure_server(cfg: Config) -> dict:
         if healthy():
             stop_server()  # running with another voice
         started = time.monotonic()
-        log = open(WORK / "serve.log", "ab")
-        proc = subprocess.Popen(
-            [str(IRODORI), "serve", cfg.model, "--threads", "2", "--port", str(PORT),
-             "--add-voice", f"{cfg.voice_name}={cfg.voice_file}"],
-            stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True,
-        )
+        log_path = WORK / "serve.log"
+        rotate_log_if_large(log_path)
+        with open(log_path, "ab") as log:
+            proc = subprocess.Popen(
+                [str(IRODORI), "serve", cfg.model, "--threads", "2", "--port", str(PORT),
+                 "--add-voice", f"{cfg.voice_name}={cfg.voice_file}"],
+                stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True,
+            )
         (WORK / "serve.json").write_text(json.dumps({"pid": proc.pid, "voiceFile": str(cfg.voice_file)}))
         while time.monotonic() - started < 180:
             if healthy():
@@ -146,11 +165,26 @@ def wav_bytes(pcm: bytes, rate: int) -> bytes:
     return header + pcm
 
 
-def speak(cfg: Config, text: str, emotion: str) -> tuple[bytes, int]:
+def derive_seed(cfg: Config, text: str, emotion: str, turn: int = 0, index: int = 0) -> int:
+    """Use an explicit config seed if pinned; otherwise derive a reproducible
+    per-sentence seed so repeated short phrases don't sound mechanically identical."""
+    if cfg.seed is not None:
+        return cfg.seed
+    raw = f"{turn}:{index}:{emotion}:{text}".encode("utf-8")
+    return 1 + (zlib.crc32(raw) % 2_147_483_646)
+
+
+def ir_filename(reverb_sec: float, sample_rate: int) -> str:
+    """Key cached impulse response by duration and sample rate so config edits take effect."""
+    sec_tag = f"{float(reverb_sec):.3f}".rstrip("0").rstrip(".")
+    return f"tune-ir-{sec_tag}s-{int(sample_rate)}hz.wav"
+
+
+def speak(cfg: Config, text: str, emotion: str, turn: int = 0, index: int = 0) -> tuple[bytes, int]:
     body = {
         "input": text,
         "voice": cfg.voice_name,
-        "seed": 1,
+        "seed": derive_seed(cfg, text, emotion, turn=turn, index=index),
         "response_format": "pcm",
         "codec_decoder": "fast-24k",
     }
@@ -168,24 +202,29 @@ def speak(cfg: Config, text: str, emotion: str) -> tuple[bytes, int]:
         return res.read(), int(res.headers.get("X-Sample-Rate", "24000"))
 
 
-def tune(cfg: Config, wav: bytes) -> bytes:
+def tune(cfg: Config, wav: bytes, sample_rate: int = 24000) -> bytes:
     """Post-process one sentence so it sounds close and warm, not dry:
     gentle EQ, de-essing, light compression, a touch of small-room reverb,
-    loudness normalised. Any failure returns the raw wav — tuning must
-    never block a reply."""
+    loudness normalised. Keeps the native sample rate (24 kHz for fast-24k)
+    so WAV & Base64 RPC payloads stay half the size of 48 kHz. Any failure
+    returns the raw wav — tuning must never block a reply."""
     t = cfg.tuning
     if not t.get("enabled", False):
         return wav
     try:
+        out_rate = int(t.get("outputSampleRate", sample_rate))
+        reverb_sec = float(t.get("reverbSec", 0.45))
         WORK.mkdir(parents=True, exist_ok=True)
-        ir_path = WORK / "tune-ir.wav"
+        ir_path = WORK / ir_filename(reverb_sec, out_rate)
         if not ir_path.exists():
+            tmp_ir = ir_path.with_name(f".{ir_path.name}.part")
             subprocess.run(
                 ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
-                 "-i", f"anoisesrc=color=pink:duration={t.get('reverbSec', 0.45)}:sample_rate=48000:amplitude=0.5",
-                 "-af", f"afade=t=out:st=0:d={t.get('reverbSec', 0.45)}:curve=exp,highpass=f=300,lowpass=f=6000",
-                 "-ac", "1", str(ir_path)],
+                 "-i", f"anoisesrc=color=pink:duration={reverb_sec}:sample_rate={out_rate}:amplitude=0.5",
+                 "-af", f"afade=t=out:st=0:d={reverb_sec}:curve=exp,highpass=f=300,lowpass=f=6000",
+                 "-ac", "1", "-f", "wav", str(tmp_ir)],
                 capture_output=True, timeout=10, check=True)
+            os.replace(tmp_ir, ir_path)
         chain = (
             f"highpass=f={t.get('highpassHz', 70)},"
             f"equalizer=f=180:t=q:w=1:g={t.get('warmthDb', 2.5)},"
@@ -200,7 +239,7 @@ def tune(cfg: Config, wav: bytes) -> bytes:
         proc = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", "pipe:0", "-i", str(ir_path),
              "-filter_complex", graph, "-map", "[out]",
-             "-ar", "48000", "-ac", "1", "-f", "wav", "pipe:1"],
+             "-ar", str(out_rate), "-ac", "1", "-f", "wav", "pipe:1"],
             input=wav, capture_output=True, timeout=30)
         if proc.returncode != 0 or len(proc.stdout) < 1000:
             return wav
@@ -246,9 +285,9 @@ def main() -> None:
         if not sep or emotion.strip() not in EMOTIONS or not text.strip():
             emotion, text = "neutral", seg
         t = time.monotonic()
-        pcm, rate = speak(cfg, text.strip(), emotion.strip())
+        pcm, rate = speak(cfg, text.strip(), emotion.strip(), turn=args.turn, index=i)
         name = f"turn-{args.turn}-{i}.wav"
-        write_atomic(cfg.out / name, tune(cfg, wav_bytes(pcm, rate)))
+        write_atomic(cfg.out / name, tune(cfg, wav_bytes(pcm, rate), sample_rate=rate))
         files.append({"name": name, "sec": round(time.monotonic() - t, 2), "audioSec": round(len(pcm) / 2 / rate, 2)})
     remove_old(cfg)
     print(json.dumps({"server": server, "totalSec": round(time.monotonic() - began, 2), "files": files}, ensure_ascii=False))

@@ -26,7 +26,9 @@ import { api } from "../api";
 import manifestJson from "../character/se/se-manifest.json";
 import { audioContext, audioReady, seInput, setMuted as setMasterMuted, setVoiceVolume } from "./audio";
 import { SE_ASSETS } from "./se-assets.generated";
+import { planRepeatBeats, repeatGainScale, repeatInterval, ShuffleBag } from "./se-helpers";
 
+export { planRepeatBeats, repeatGainScale, repeatInterval, ShuffleBag };
 export type { SeCue, SeIntensity };
 
 type SeLayer = { role: string; label: string; gain: number; files: string[] };
@@ -141,44 +143,6 @@ export function useAudioSettings(): AudioSettings {
   );
 }
 
-// ---------- pure helpers (unit-tested) ----------
-
-/** Shuffle bag: random order, never the same slice twice in a row. */
-export class ShuffleBag {
-  private bag: string[] = [];
-  private last: string | null = null;
-  constructor(private readonly items: readonly string[]) {}
-  next(rand: () => number = Math.random): string | null {
-    if (this.items.length === 0) return null;
-    if (this.items.length === 1) return this.items[0] ?? null;
-    if (this.bag.length === 0) {
-      this.bag = [...this.items];
-      for (let i = this.bag.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1));
-        [this.bag[i], this.bag[j]] = [this.bag[j] as string, this.bag[i] as string];
-      }
-      // Don't open a fresh bag with the slice that just played.
-      if (this.bag[0] === this.last) [this.bag[0], this.bag[1]] = [this.bag[1] as string, this.bag[0] as string];
-    }
-    const picked = this.bag.shift() ?? null;
-    this.last = picked;
-    return picked;
-  }
-}
-
-/** Repeat softening: the same cue again soon after plays lighter. */
-export function repeatGainScale(recentCount: number): number {
-  return Math.max(0.4, 0.72 ** Math.max(0, recentCount));
-}
-
-/** Interval for repeat i of n, easing from start to end （慢-中-快渐进，不突变）. */
-export function repeatInterval(startMs: number, endMs: number, index: number, times: number): number {
-  if (times <= 1) return startMs;
-  const t = index / (times - 1);
-  const eased = t * t * (3 - 2 * t); // smoothstep
-  return startMs + (endMs - startMs) * eased;
-}
-
 export function intensityGain(intensity: SeIntensity): number {
   return manifest.intensityGain[intensity] ?? 0.35;
 }
@@ -192,8 +156,8 @@ const bags = new Map<string, ShuffleBag>();
 const lastTriggeredAt = new Map<string, number>();
 const recentTriggers = new Map<string, number[]>();
 const active = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>();
-let timers: ReturnType<typeof setTimeout>[] = [];
 let generation = 0;
+let visibilityWatched = false;
 
 function rampGain(node: GainNode, value: number, seconds: number) {
   const ctx = audioContext();
@@ -265,11 +229,12 @@ function bagFor(cueId: string, layer: SeLayer): ShuffleBag {
   return bag;
 }
 
-export type PlaySeResult = "played" | "no-assets" | "cooldown" | "muted" | "unknown" | "locked";
+export type PlaySeResult = "played" | "no-assets" | "cooldown" | "muted" | "unknown" | "locked" | "cancelled";
 
 function playSlice(
   buffer: AudioBuffer,
   gainValue: number,
+  baseTime: number,
   delayMs: number,
   shorten: number,
   gen: number,
@@ -279,7 +244,7 @@ function playSlice(
   source.buffer = buffer;
   source.playbackRate.value = 0.97 + Math.random() * 0.06; // 变体：音高/速度微变
   const gain = ctx.createGain();
-  const startAt = ctx.currentTime + delayMs / 1000;
+  const startAt = baseTime + delayMs / 1000;
   const duration = Math.min(buffer.duration / source.playbackRate.value, shorten > 0 ? shorten : Infinity);
   const fadeIn = Math.min(0.06, duration / 4);
   const fadeOut = Math.min(0.14, duration / 3);
@@ -329,26 +294,45 @@ export async function playCue(
   const repeat = def.repeat ?? { times: 1, intervalMs: [0, 0] as [number, number], gainDecay: 1 };
   const gen = generation;
 
-  let played = false;
-  let atMs = 0;
-  for (let i = 0; i < repeat.times; i++) {
-    if (i > 0) {
-      const interval = repeatInterval(repeat.intervalMs[0], repeat.intervalMs[1], i - 1, repeat.times - 1);
-      atMs += interval * (0.9 + Math.random() * 0.2); // 间隔微变，不固定循环
-    }
-    const decay = repeat.gainDecay ** i;
+  // Plan all beats & slices upfront, then load every unique buffer in parallel
+  // BEFORE capturing ctx.currentTime so cold network loads never warp rhythm.
+  const beats = planRepeatBeats(repeat);
+  const planned: { name: string; gain: number; delayMs: number }[] = [];
+  for (const beat of beats) {
     for (const layer of def.layers) {
       const name = bagFor(def.id, layer).next();
       if (!name) continue;
-      const buffer = await loadBuffer(name);
-      if (!buffer || gen !== generation) continue;
       const jitter = 0.88 + Math.random() * 0.24; // 音量微变
       const layerDelay = Math.random() * 180; // layers don't land mechanically together
-      // A repeat soon after the last trigger is also shorter, not just lighter.
-      const shorten = softening < 1 ? Math.max(0.5, buffer.duration * (0.55 + softening * 0.45)) : 0;
-      playSlice(buffer, layer.gain * base * decay * jitter, atMs + layerDelay, shorten, gen);
-      played = true;
+      planned.push({
+        name,
+        gain: layer.gain * base * beat.decay * jitter,
+        delayMs: beat.offsetMs + layerDelay,
+      });
     }
+  }
+  if (planned.length === 0) return "no-assets";
+
+  const uniqueNames = [...new Set(planned.map((item) => item.name))];
+  const loaded = await Promise.all(uniqueNames.map((name) => loadBuffer(name)));
+  if (gen !== generation) return "cancelled";
+
+  const bufferByName = new Map<string, AudioBuffer>();
+  for (let i = 0; i < uniqueNames.length; i++) {
+    const name = uniqueNames[i];
+    const buf = loaded[i];
+    if (name && buf) bufferByName.set(name, buf);
+  }
+
+  const baseTime = audioContext().currentTime;
+  let played = false;
+  for (const item of planned) {
+    const buffer = bufferByName.get(item.name);
+    if (!buffer) continue;
+    // A repeat soon after the last trigger is also shorter, not just lighter.
+    const shorten = softening < 1 ? Math.max(0.5, buffer.duration * (0.55 + softening * 0.45)) : 0;
+    playSlice(buffer, item.gain, baseTime, item.delayMs, shorten, gen);
+    played = true;
   }
   return played ? "played" : "no-assets";
 }
@@ -359,8 +343,6 @@ export async function playCue(
  */
 export function stopAllSe(fadeMs = 350): void {
   generation++;
-  for (const timer of timers) clearTimeout(timer);
-  timers = [];
   if (!seGain) return;
   const ctx = audioContext();
   const now = ctx.currentTime;
@@ -377,8 +359,10 @@ export function stopAllSe(fadeMs = 350): void {
   active.clear();
 }
 
-/** 切后台淡出停掉. Call once when the skin mounts. */
+/** 切后台淡出停掉. Idempotent; safe to call once when the skin mounts. */
 export function watchVisibilityForSe(): void {
+  if (visibilityWatched) return;
+  visibilityWatched = true;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") stopAllSe(250);
   });

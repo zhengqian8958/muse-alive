@@ -122,6 +122,74 @@ function quote(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+export type RoomScene = "day" | "evening" | "night";
+
+export type TimeContext = {
+  localTime?: string | null;
+  hour?: number | null;
+  scene?: RoomScene | null;
+  elapsedSinceLastTurnMs?: number | null;
+};
+
+export function periodLabelForHour(hour: number): string {
+  if (hour < 5) return "凌晨深夜";
+  if (hour < 8) return "清晨";
+  if (hour < 12) return "上午";
+  if (hour < 14) return "中午";
+  if (hour < 17) return "午后";
+  if (hour < 19) return "傍晚";
+  if (hour < 22) return "晚上";
+  return "深夜";
+}
+
+export function formatElapsedHint(elapsedMs: number | null | undefined): string {
+  if (elapsedMs === null || elapsedMs === undefined || !Number.isFinite(elapsedMs) || elapsedMs < 0) {
+    return "这是当前对话记录里的第一句开场。";
+  }
+  const minutes = Math.floor(elapsedMs / 60_000);
+  if (minutes < 10) return "距离上一句不到 10 分钟，正接着刚才的话题聊。";
+  if (minutes < 60) return `距离上一句大约过了 ${minutes} 分钟。`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `距离上次对话已过去约 ${hours} 小时，可自然顺口问候或关心一下刚才在忙什么。`;
+  const days = Math.floor(hours / 24);
+  return `距离上次对话已过去 ${days} 天，可自然流露一点久别重逢的开心或想念。`;
+}
+
+export function formatTimeContextBlock(ctx?: TimeContext | null): string {
+  const sceneNames: Record<RoomScene, string> = {
+    day: "白天（窗外晴朗明亮）",
+    evening: "傍晚（夕阳暖色调）",
+    night: "夜晚（窗外夜色静谧）",
+  };
+  const lines: string[] = [];
+  const hour =
+    typeof ctx?.hour === "number" && Number.isInteger(ctx.hour) && ctx.hour >= 0 && ctx.hour <= 23
+      ? ctx.hour
+      : null;
+  const localTime = ctx?.localTime ? quote(ctx.localTime).slice(0, 40) : "";
+
+  if (localTime && hour !== null) {
+    lines.push(`- 用户本地时间：${localTime}（${periodLabelForHour(hour)}）`);
+  } else if (hour !== null) {
+    lines.push(`- 当前时段：${periodLabelForHour(hour)}`);
+  } else if (localTime) {
+    lines.push(`- 用户本地时间：${localTime}`);
+  }
+  if (ctx?.scene && sceneNames[ctx.scene]) {
+    lines.push(`- 当前房间光影：${sceneNames[ctx.scene]}`);
+  }
+  lines.push(`- 对话间隔：${formatElapsedHint(ctx?.elapsedSinceLastTurnMs)}`);
+
+  if ((hour !== null && (hour >= 22 || hour < 5)) || ctx?.scene === "night") {
+    lines.push("- 氛围提示：现在已是夜晚/深夜，语气温柔放松、可顺口关心对方早点休息；除非对方主动提到，不要提议换运动装出门晒太阳。");
+  } else if (ctx?.scene === "evening" || (hour !== null && hour >= 17 && hour < 19)) {
+    lines.push("- 氛围提示：傍晚放学/下班时段，适合轻松聊聊今天过得怎么样。");
+  } else {
+    lines.push("- 氛围提示：白天/午后时段，语气清爽自然有活力。");
+  }
+  return lines.join("\n");
+}
+
 export function replyPrompt(args: {
   turnId: number;
   userText: string;
@@ -129,6 +197,7 @@ export function replyPrompt(args: {
   memories: string[];
   currentOutfitId?: string | null;
   names?: Names;
+  timeContext?: TimeContext | null;
 }): string {
   const c = character;
   const names = args.names ?? resolveNames({});
@@ -157,6 +226,7 @@ export function replyPrompt(args: {
     .join("\n");
   const memories = args.memories.length ? args.memories.map((m) => `- ${quote(m)}`).join("\n") : "(暂无)";
   const wardrobeBlock = formatWardrobePromptBlock(activeOutfit?.id);
+  const timeBlock = formatTimeContextBlock(args.timeContext);
 
   const bakedUser = c.userName.trim();
   const avoidBakedHint =
@@ -182,6 +252,9 @@ ${callRule}
 
 ## 当前外观、衣柜与可表演动作（实时状态）
 ${wardrobeBlock}
+
+## 当前时间与房间氛围
+${timeBlock}
 
 ## ${herName}记住的事
 ${memories}

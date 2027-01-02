@@ -12,7 +12,7 @@
 // not call ctx.invalidateQueries(): the host would reload the page as each
 // reply lands. The page polls instead.
 import { defineAction, z, type ActionsModule } from "@hatch/space-sdk";
-import { asc, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { contracts } from "@space/privileged";
 import * as schema from "./schema";
 import {
@@ -25,7 +25,8 @@ import {
   warmPrompt,
   type Segment,
 } from "./talk";
-import { resolveSe, SE_CUES, type SeCue } from "./se";
+import { resolveSe, SE_CUES } from "./se";
+import { parseTurnPayload, type StoredTurnPayload } from "./turn-payload";
 import {
   DEFAULT_OUTFIT_ID,
   OUTFITS,
@@ -66,47 +67,6 @@ const turnSchema = z.object({
 });
 
 type TurnRow = typeof schema.turns.$inferSelect;
-
-type StoredTurnPayload = {
-  segments: Segment[];
-  outfitId?: string | null;
-  action?: string | null;
-  se?: SeCue | null;
-};
-
-type ParsedTurnPayload = {
-  segments: Segment[] | null;
-  outfitId: string | null;
-  action: string | null;
-  se: SeCue | null;
-};
-
-/**
- * Backward-compatible parser for turns.segments JSON column:
- * - Legacy rows store a plain Segment[] array.
- * - New rows store { segments, outfitId, action } so no SQLite schema migration is needed.
- */
-function parseTurnPayload(json: string | null): ParsedTurnPayload {
-  if (!json) return { segments: null, outfitId: null, action: null, se: null };
-  try {
-    const parsed: unknown = JSON.parse(json);
-    if (Array.isArray(parsed)) {
-      return { segments: parsed as Segment[], outfitId: null, action: null, se: null };
-    }
-    if (parsed && typeof parsed === "object" && "segments" in parsed) {
-      const obj = parsed as StoredTurnPayload;
-      return {
-        segments: Array.isArray(obj.segments) ? obj.segments : null,
-        outfitId: typeof obj.outfitId === "string" && obj.outfitId ? obj.outfitId : null,
-        action: typeof obj.action === "string" && obj.action ? obj.action : null,
-        se: resolveSe(obj.se),
-      };
-    }
-    return { segments: null, outfitId: null, action: null, se: null };
-  } catch {
-    return { segments: null, outfitId: null, action: null, se: null };
-  }
-}
 
 function toTurn(row: TurnRow) {
   const payload = parseTurnPayload(row.segments);
@@ -195,19 +155,37 @@ export const Actions = {
 
   talk: defineAction({
     description: "保存用户说的话，并请 Muse 的智能体回复；回复通过 saveReply 送达。",
-    request: z.object({ text: z.string().trim().min(1).max(500) }),
+    request: z.object({
+      text: z.string().trim().min(1).max(500),
+      clientContext: z
+        .object({
+          localTime: z.string().max(40).optional(),
+          hour: z.number().int().min(0).max(23).optional(),
+          scene: z.enum(["day", "evening", "night"]).optional(),
+        })
+        .optional(),
+    }),
     response: z.object({ turn: turnSchema }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const history = await db.select().from(schema.turns).orderBy(desc(schema.turns.id)).limit(HISTORY_TURNS);
-      const memories = await db.select().from(schema.memories).orderBy(asc(schema.memories.id)).limit(MEMORY_LIMIT);
+      const lastTurnAt = history[0]?.createdAt ?? null;
+      const now = new Date();
+      const elapsedSinceLastTurnMs = lastTurnAt ? Math.max(0, now.getTime() - lastTurnAt.getTime()) : null;
+      // Take the newest MEMORY_LIMIT memories, then restore chronological order.
+      const recentMemories = await db
+        .select()
+        .from(schema.memories)
+        .orderBy(desc(schema.memories.id))
+        .limit(MEMORY_LIMIT);
+      const memories = recentMemories.reverse();
       const settingsRows = await db.select().from(schema.settings);
       const settings = Object.fromEntries(settingsRows.map((s) => [s.key, s.value]));
       const currentOutfitId = resolveSavedOutfit(settings);
 
       const [row] = await db
         .insert(schema.turns)
-        .values({ userText: args.text, createdAt: new Date() })
+        .values({ userText: args.text, createdAt: now })
         .returning();
       if (!row) throw new Error("消息保存失败");
       const prompt = replyPrompt({
@@ -226,6 +204,12 @@ export const Actions = {
         memories: memories.map((m) => m.text),
         currentOutfitId,
         names: resolveNames(settings),
+        timeContext: {
+          localTime: args.clientContext?.localTime,
+          hour: args.clientContext?.hour,
+          scene: args.clientContext?.scene,
+          elapsedSinceLastTurnMs,
+        },
       });
       let dispatched = false;
       let error: string | null = null;

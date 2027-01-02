@@ -6,6 +6,7 @@
 // While the character is thinking or speaking, the ears are muted: her voice
 // from the speaker would otherwise be heard as the next thing the user said.
 import { useSyncExternalStore } from "react";
+import { getMicMode } from "./prefs-core";
 import { talk } from "./talk";
 
 export type EarsState = {
@@ -52,6 +53,7 @@ const GUARD_MS = 700; // after she stops, the echo of her last word fades
 class EarsStore {
   private state: EarsState = { status: "off", partial: "", progress: 0, error: null };
   private listeners = new Set<() => void>();
+  private draftListeners = new Set<(text: string) => void>();
   private worker: Worker | null = null;
   private ready: Promise<void> | null = null;
   private stream: MediaStream | null = null;
@@ -68,6 +70,14 @@ class EarsStore {
     };
   };
 
+  /** Subscribe to finalized utterances when micMode === "draft" (fill input instead of auto-sending). */
+  onDraft = (listener: (text: string) => void) => {
+    this.draftListeners.add(listener);
+    return () => {
+      this.draftListeners.delete(listener);
+    };
+  };
+
   get = () => this.state;
 
   private set(patch: Partial<EarsState>) {
@@ -81,23 +91,32 @@ class EarsStore {
       const res = await fetch(new URL("./assets/ears.worker.data", self.location.href));
       if (!res.ok) throw new Error("听写程序加载失败");
       const code = await res.text();
-      const worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })), { type: "module" });
-      this.worker = worker;
-      await new Promise<void>((resolve, reject) => {
-        worker.onmessage = (e: MessageEvent) => {
-          const msg = e.data as { type: string; fraction?: number; text?: string; message?: string };
-          if (msg.type === "progress") this.set({ progress: msg.fraction ?? 0 });
-          else if (msg.type === "ready") resolve();
-          else if (msg.type === "error") reject(new Error(msg.message));
-          else if (msg.type === "partial") this.set({ partial: msg.text ?? "" });
-          else if (msg.type === "final" && msg.text) {
-            this.set({ partial: "" });
-            void talk.send(msg.text);
-          }
-        };
-        worker.onerror = () => reject(new Error("听写程序停止了"));
-        worker.postMessage({ type: "load" });
-      });
+      const workerUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      try {
+        const worker = new Worker(workerUrl, { type: "module" });
+        this.worker = worker;
+        await new Promise<void>((resolve, reject) => {
+          worker.onmessage = (e: MessageEvent) => {
+            const msg = e.data as { type: string; fraction?: number; text?: string; message?: string };
+            if (msg.type === "progress") this.set({ progress: msg.fraction ?? 0 });
+            else if (msg.type === "ready") resolve();
+            else if (msg.type === "error") reject(new Error(msg.message));
+            else if (msg.type === "partial") this.set({ partial: msg.text ?? "" });
+            else if (msg.type === "final" && msg.text) {
+              this.set({ partial: "" });
+              if (getMicMode() === "draft" && this.draftListeners.size > 0) {
+                for (const cb of this.draftListeners) cb(msg.text);
+              } else {
+                void talk.send(msg.text);
+              }
+            }
+          };
+          worker.onerror = () => reject(new Error("听写程序停止了"));
+          worker.postMessage({ type: "load" });
+        });
+      } finally {
+        URL.revokeObjectURL(workerUrl);
+      }
     })().catch((error: unknown) => {
       this.ready = null;
       this.worker?.terminate();
@@ -128,7 +147,12 @@ class EarsStore {
       if (stopped()) return;
       const ctx = new AudioContext({ sampleRate: 16000 });
       this.context = ctx;
-      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+      const workletUrl = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+      try {
+        await ctx.audioWorklet.addModule(workletUrl);
+      } finally {
+        URL.revokeObjectURL(workletUrl);
+      }
       if (stopped()) return;
       const node = new AudioWorkletNode(ctx, "mic");
       const channel = new MessageChannel();
@@ -150,6 +174,9 @@ class EarsStore {
   }
 
   stop() {
+    if (this.state.status === "listening" && getMicMode() === "draft") {
+      this.worker?.postMessage({ type: "flush" });
+    }
     this.session += 1;
     this.stopMicrophone();
     this.set({ status: "off", partial: "" });

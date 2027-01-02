@@ -120,6 +120,64 @@ export const CSS = `
   margin-top: var(--fig-top);
   aspect-ratio: 544 / 970;
   cursor: pointer;
+  transform-origin: center 88%;
+}
+.figure.recoil-bounce { animation: poke-bounce 0.28s cubic-bezier(0.22, 1.28, 0.36, 1); }
+.figure.recoil-shy { animation: poke-shy 0.28s ease-out; }
+.figure.recoil-jolt { animation: poke-jolt 0.26s ease-out; }
+@keyframes poke-bounce {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.018, 0.986); }
+  100% { transform: scale(1); }
+}
+@keyframes poke-shy {
+  0% { transform: translateX(0); }
+  30% { transform: translateX(-4px) rotate(-0.6deg); }
+  65% { transform: translateX(3px) rotate(0.4deg); }
+  100% { transform: translateX(0); }
+}
+@keyframes poke-jolt {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-5px) scale(1.014); }
+  100% { transform: translateY(0) scale(1); }
+}
+.poke-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: visible; }
+.poke-sticker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.3);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: poke-float 1.08s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+.mt svg.poke-sticker-svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+  fill: initial;
+  stroke: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.24));
+}
+.poke-sticker.is-blush .poke-sticker-svg { width: 42px; height: 28px; }
+.poke-sticker.is-anger .poke-sticker-svg { width: 32px; height: 32px; }
+@keyframes poke-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.28), calc(-50% + var(--dy) * 0.28)) scale(calc(var(--sc, 1) * 1.15)) rotate(calc(var(--rot, 0deg) * 0.5));
+  }
+  72% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.88), calc(-50% + var(--dy) * 0.88)) scale(var(--sc, 1)) rotate(var(--rot, 0deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) - 10px)) scale(calc(var(--sc, 1) * 0.86)) rotate(var(--rot, 0deg));
+  }
 }
 .stage-glow {
   position: absolute;
@@ -166,8 +224,9 @@ export const CSS = `
 /* Dialogue bubble with compact voice-reactive 16-emotion Expression Badge */
 .speech {
   position: absolute; z-index: 2; right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px;
-  display: flex; justify-content: center; pointer-events: none;
+  display: flex; justify-content: center; pointer-events: none; transition: bottom 0.22s ease;
 }
+.mt:has(.quick-prompts) .speech { bottom: calc(124px + env(safe-area-inset-bottom)); }
 .bubble {
   position: relative; display: grid; align-items: center; width: min(100%, 580px); min-height: 66px; max-height: 25dvh;
   padding: 11px 18px 11px 12px; border-radius: 24px;
@@ -218,13 +277,20 @@ export const CSS = `
 .messages > * { pointer-events: auto; animation: appear 0.25s ease-out; }
 .messages .said { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .note { padding: 5px 14px; border-radius: 999px; font-size: 12px; text-align: center; }
-.composer form { display: flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--solid); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); transition: border-color 0.2s, box-shadow 0.2s; }
-.composer form:focus-within { border-color: var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
-.composer input, .composer input:focus, .composer input:focus-visible {
-  flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0 8px 0 16px; border: 0 !important; border-radius: 999px; outline: 0 !important; box-shadow: none !important;
-  background: transparent !important; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none;
+.quick-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 8px; animation: appear 0.25s ease-out; }
+.quick-chip {
+  min-height: 32px; padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--text);
+  transition: transform 0.15s, border-color 0.2s, background 0.2s;
 }
-.composer input::placeholder { color: var(--muted); opacity: 1; }
+.quick-chip:hover { border-color: var(--accent); }
+.quick-chip:active { transform: scale(0.95); }
+.composer form { display: flex; align-items: flex-end; gap: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 28px; background: var(--solid); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); transition: border-color 0.2s, box-shadow 0.2s; }
+.composer form:focus-within { border-color: var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+.composer textarea, .composer textarea:focus, .composer textarea:focus-visible {
+  flex: 1; min-width: 0; min-height: 44px; max-height: 112px; margin: 0; padding: 10px 8px 10px 16px; border: 0 !important; border-radius: 22px; outline: 0 !important; box-shadow: none !important;
+  background: transparent !important; color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; resize: none; overflow-y: auto; -webkit-appearance: none; appearance: none;
+}
+.composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .act { background: var(--accent); color: var(--on-accent); }
 .act:disabled { background: var(--fill); color: var(--muted); }
 .mic { color: var(--muted); }
@@ -266,6 +332,8 @@ export const CSS = `
 .setting > .button, .setting > .choices, .segments { margin-top: 10px; }
 .choices { display: flex; gap: 8px; }
 .segments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: 100%; padding: 4px; border-radius: 14px; background: var(--fill); }
+.segments.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.segments.cols-3 { grid-template-columns: repeat(3, 1fr); }
 .segments button { min-height: 38px; border-radius: 10px; font-size: 14px; transition: background 0.2s; }
 .segments button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 40%, transparent); transition: background 0.2s; }

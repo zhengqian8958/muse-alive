@@ -8,6 +8,16 @@ import { actionShortLabel, getOutfit } from "../../../server/src/wardrobe";
 import { api } from "../api";
 import { director, getOutfitAssets, OUTFITS, useDirector } from "../core/director";
 import { faceOf } from "../core/faces";
+import { micSupport } from "../core/input";
+import {
+  formatDisplayedLine,
+  MIC_MODES,
+  setMicMode,
+  setSubtitleMode,
+  SUBTITLE_MODES,
+  usePrefs,
+  type SubtitleMode,
+} from "../core/prefs";
 import {
   cueHasAssets,
   playCue,
@@ -20,6 +30,8 @@ import {
 import { talk, useTalk, type TalkState, type Turn } from "../core/talk";
 import { ICONS } from "./icons";
 import { SCENE_CHOICES, type SceneChoice } from "./scene";
+
+const MIC = micSupport();
 
 function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -116,11 +128,24 @@ export function WardrobePanel({ onClose }: { onClose: () => void }) {
 
 // ---------- the conversation ----------
 
-function Reply({ turn, speaking, busy }: { turn: Turn; speaking: boolean; busy: boolean }) {
+function Reply({
+  turn,
+  speaking,
+  busy,
+  subtitleMode,
+}: {
+  turn: Turn;
+  speaking: boolean;
+  busy: boolean;
+  subtitleMode: SubtitleMode;
+}) {
   if (!turn.segments) {
     return <p className="hint">{turn.error ? "没有收到回复，再说一次试试。" : "还没有回复"}</p>;
   }
   const switchedOutfit = turn.outfitId ? getOutfit(turn.outfitId) : null;
+  const jaText = turn.segments.map((s) => s.text).join("");
+  const zhText = turn.segments.map((s) => s.subtitle).filter(Boolean).join("");
+  const displayed = formatDisplayedLine(jaText, zhText, subtitleMode);
   return (
     <div className="reply">
       <img src={faceOf(turn.segments[0]?.emotion ?? "neutral")} alt="" />
@@ -132,10 +157,10 @@ function Reply({ turn, speaking, busy }: { turn: Turn; speaking: boolean; busy: 
             {turn.se && <span className="reply-tag">音效 · {seCueLabel(turn.se.cue)}</span>}
           </div>
         )}
-        <p lang="ja">{turn.segments.map((s) => s.text).join("")}</p>
-        {turn.segments.some((s) => s.subtitle) && (
-          <p className="subtitle" lang="zh-CN">
-            {turn.segments.map((s) => s.subtitle).filter(Boolean).join("")}
+        <p lang={displayed.primaryLang}>{displayed.primary}</p>
+        {displayed.secondary && (
+          <p className="subtitle" lang={displayed.secondaryLang ?? undefined}>
+            {displayed.secondary}
           </p>
         )}
         <button className="button small" disabled={busy} onClick={() => (speaking ? talk.stop() : talk.replay(turn.id))}>
@@ -148,6 +173,7 @@ function Reply({ turn, speaking, busy }: { turn: Turn; speaking: boolean; busy: 
 }
 
 export function LogPanel({ state, onClose }: { state: TalkState; onClose: () => void }) {
+  const { subtitleMode } = usePrefs();
   const end = useRef<HTMLDivElement | null>(null);
   const last = state.turns.at(-1);
   useEffect(() => {
@@ -159,7 +185,12 @@ export function LogPanel({ state, onClose }: { state: TalkState; onClose: () => 
       {state.turns.map((turn) => (
         <article key={turn.id}>
           <p className="said">{turn.userText}</p>
-          <Reply turn={turn} speaking={state.speakingTurn === turn.id} busy={state.mood === "waiting"} />
+          <Reply
+            turn={turn}
+            speaking={state.speakingTurn === turn.id}
+            busy={state.mood === "waiting"}
+            subtitleMode={subtitleMode}
+          />
         </article>
       ))}
       <div ref={end} />
@@ -414,6 +445,7 @@ export function SettingsPanel({
   onClose: () => void;
 }) {
   const { characterName } = useTalk();
+  const prefs = usePrefs();
   return (
     <Panel title="设置" onClose={onClose}>
       <NameSettings />
@@ -430,6 +462,30 @@ export function SettingsPanel({
           onClick={() => void talk.setVoice(!voiceOn)}
         />
       </div>
+      <div className="setting">
+        <h3>字幕显示</h3>
+        <p>可切换日中双语、仅看中文或仅看日语台词。</p>
+        <div className="segments cols-3" role="group" aria-label="字幕显示">
+          {SUBTITLE_MODES.map(({ value, label }) => (
+            <button key={value} aria-pressed={prefs.subtitleMode === value} onClick={() => setSubtitleMode(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {MIC.usable && (
+        <div className="setting">
+          <h3>语音输入方式</h3>
+          <p>选「先填输入框」可在说完后先检查再发送，不怕停顿被截断。</p>
+          <div className="segments cols-2" role="group" aria-label="语音输入方式">
+            {MIC_MODES.map(({ value, label }) => (
+              <button key={value} aria-pressed={prefs.micMode === value} onClick={() => setMicMode(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <AudioSettings />
       <div className="setting">
         <h3>房间时间</h3>

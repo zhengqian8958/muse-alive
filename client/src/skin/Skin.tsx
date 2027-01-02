@@ -43,6 +43,10 @@ export function Skin() {
     void talk.load();
   }, []);
 
+  useEffect(() => {
+    talk.setScene(scene);
+  }, [scene]);
+
   return (
     <div className={`mt scene-${scene} ${panel ? "has-panel" : ""}`} lang="zh-CN">
       <style>{CSS}</style>
@@ -79,6 +83,8 @@ export function Skin() {
         emotion={state.emotion}
         line={state.line}
         subtitle={state.subtitle}
+        pokeLine={state.pokeLine}
+        pokeSubtitle={state.pokeSubtitle}
         characterName={state.characterName}
         greeting={greetingFor(state.loaded ? state.userCallName : null)}
       />

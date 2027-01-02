@@ -106,5 +106,14 @@ self.onmessage = (event: MessageEvent) => {
     // What was heard while the character spoke is her own voice, or talk over
     // her: either way it is not the next thing to send.
     restart();
+  } else if (msg.type === "flush") {
+    if (listener && !muted) {
+      try {
+        heard(JSON.parse(listener.finish()) as Heard);
+      } catch {
+        // ignore finish errors when nothing was captured
+      }
+      restart();
+    }
   }
 };

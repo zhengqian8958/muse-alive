@@ -2,9 +2,9 @@
 // from the outfit packs under client/src/character/actions/<outfit_id>/.
 //
 // Each outfit folder provides:
-//   - outfit.json   (id, name, nameJa, description, scenePersona, tags, defaultAction, moodMap)
-//   - actions.json  (array of { name, file, poster?, loop, use })
-//   - anchor.webp, ui/avatar_icon.webp, ui/card_portrait.webp, animations/*.webm
+//   - outfit.json   (id, name, nameJa, description, scenePersona, tags, defaultAction, moodMap, optional order)
+//   - actions.json  (array of { name, file, fileSafari?, poster?, loop, use })
+//   - anchor.webp, ui/avatar_icon.webp, ui/card_portrait.webp, animations/*.webm (and optional sibling .mov/.mp4 for Safari HEVC Alpha)
 //
 // Run with either Bun or Node.js:
 //   bun scripts/sync-outfits.mjs
@@ -25,15 +25,41 @@ function isEngineOnlyAction(name) {
   return name.startsWith("trans_") || name.startsWith("intro_");
 }
 
-function sortOutfitIds(ids) {
-  return [...ids].sort((a, b) => {
-    const ia = PREFERRED_ORDER.indexOf(a);
-    const ib = PREFERRED_ORDER.indexOf(b);
+function parseOrder(meta) {
+  return typeof meta?.order === "number" && Number.isFinite(meta.order) ? meta.order : null;
+}
+
+export function sortOutfitCandidates(candidates) {
+  return [...candidates].sort((a, b) => {
+    const oa = parseOrder(a.meta);
+    const ob = parseOrder(b.meta);
+    if (oa !== null && ob !== null) {
+      if (oa !== ob) return oa - ob;
+      return a.id.localeCompare(b.id);
+    }
+    if (oa !== null) return -1;
+    if (ob !== null) return 1;
+
+    const ia = PREFERRED_ORDER.indexOf(a.id);
+    const ib = PREFERRED_ORDER.indexOf(b.id);
     if (ia !== -1 && ib !== -1) return ia - ib;
     if (ia !== -1) return -1;
     if (ib !== -1) return 1;
-    return a.localeCompare(b);
+    return a.id.localeCompare(b.id);
   });
+}
+
+function resolveSafariClip(dir, act) {
+  if (typeof act?.fileSafari === "string" && act.fileSafari.trim()) {
+    const explicit = act.fileSafari.trim().replaceAll("\\", "/");
+    if (existsSync(join(dir, explicit))) return explicit;
+  }
+  const stem = String(act.file).replaceAll("\\", "/").replace(/\.webm$/i, "");
+  for (const ext of [".mov", ".mp4"]) {
+    const candidate = `${stem}${ext}`;
+    if (existsSync(join(dir, candidate))) return candidate;
+  }
+  return null;
 }
 
 async function readJson(path) {
@@ -43,21 +69,26 @@ async function readJson(path) {
 
 export async function syncOutfits() {
   const entries = await readdir(ACTIONS_DIR, { withFileTypes: true });
-  const candidateIds = sortOutfitIds(
-    entries
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
-      .filter((id) => existsSync(join(ACTIONS_DIR, id, "outfit.json"))),
+  const rawIds = entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .filter((id) => existsSync(join(ACTIONS_DIR, id, "outfit.json")));
+
+  const loaded = await Promise.all(
+    rawIds.map(async (id) => ({
+      id,
+      dir: join(ACTIONS_DIR, id),
+      meta: await readJson(join(ACTIONS_DIR, id, "outfit.json")),
+    })),
   );
+  const candidates = sortOutfitCandidates(loaded);
 
   const serverOutfits = [];
   const clientImports = [];
   const clientEntries = [];
 
-  for (let idx = 0; idx < candidateIds.length; idx++) {
-    const id = candidateIds[idx];
-    const dir = join(ACTIONS_DIR, id);
-    const meta = await readJson(join(dir, "outfit.json"));
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const { id, dir, meta } = candidates[idx];
     const rawActions = existsSync(join(dir, "actions.json"))
       ? await readJson(join(dir, "actions.json"))
       : [];
@@ -73,6 +104,7 @@ export async function syncOutfits() {
       validActions.push({
         name: String(act.name),
         file: String(act.file).replaceAll("\\", "/"),
+        safariFile: resolveSafariClip(dir, act),
         loop: Boolean(act.loop),
         use: String(act.use ?? act.name),
       });
@@ -114,8 +146,14 @@ export async function syncOutfits() {
       const act = validActions[aIdx];
       const varName = `${prefix}_a${aIdx}`;
       clientImports.push(`import ${varName} from "${relBase}/${act.file}";`);
+      let safariProp = "";
+      if (act.safariFile) {
+        const safariVar = `${varName}_safari`;
+        clientImports.push(`import ${safariVar} from "${relBase}/${act.safariFile}";`);
+        safariProp = ` safariFile: ${safariVar},`;
+      }
       clipLines.push(
-        `      ${JSON.stringify(act.name)}: { file: ${varName}, loop: ${act.loop}, use: ${JSON.stringify(act.use)} },`,
+        `      ${JSON.stringify(act.name)}: { file: ${varName},${safariProp} loop: ${act.loop}, use: ${JSON.stringify(act.use)} },`,
       );
     }
 
@@ -167,6 +205,7 @@ ${clientImports.join("\n")}
 
 export type OutfitActionAsset = {
   readonly file: string;
+  readonly safariFile?: string | null;
   readonly loop: boolean;
   readonly use: string;
 };

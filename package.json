@@ -9,6 +9,8 @@
     "build": "bun run build:server && bun run build:client",
     "build:client": "bun ./client/build.mjs",
     "build:server": "cd server && bun build ./src/actions.ts --target=bun --outfile=./dist/actions.js",
+    "test": "bun test",
+    "test:node": "node --import ./tests/register-ts.mjs --test tests/*.test.ts",
     "typecheck": "bun x tsc --noEmit -p client/tsconfig.json && bun x tsc --noEmit -p server/tsconfig.json"
   },
   "dependencies": {
@@ -18,7 +20,6 @@
     "drizzle-orm": "0.45.2",
     "react": "19.2.5",
     "react-dom": "19.2.5",
-    "recharts": "2.15.3",
     "zod": "4.4.3"
   },
   "devDependencies": {

@@ -30,6 +30,7 @@ import o1_a9 from "../character/actions/steam_hom_0087/animations/trans_exit.web
 
 export type OutfitActionAsset = {
   readonly file: string;
+  readonly safariFile?: string | null;
   readonly loop: boolean;
   readonly use: string;
 };

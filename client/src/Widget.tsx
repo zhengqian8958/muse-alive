@@ -41,17 +41,22 @@ export function Widget() {
     userCallName: null,
   });
   useEffect(() => {
-    void api.getState({}).then((s) => {
-      setNames({ characterName: s.characterName, userCallName: s.userCallName });
-      const turn = [...s.turns].reverse().find((t) => t.segments && t.segments.length > 0);
-      const segs: { emotion: string; text: string; subtitle: string }[] = turn?.segments ?? [];
-      const first = segs[0];
-      if (first) {
-        const ja = segs.map((x) => x.text).join("");
-        const zh = segs.map((x) => x.subtitle).filter(Boolean).join("");
-        setLast({ emotion: first.emotion, text: zh ? `${ja}(${zh})` : ja });
-      }
-    });
+    void api
+      .getState({})
+      .then((s) => {
+        setNames({ characterName: s.characterName, userCallName: s.userCallName });
+        const turn = [...s.turns].reverse().find((t) => t.segments && t.segments.length > 0);
+        const segs: { emotion: string; text: string; subtitle: string }[] = turn?.segments ?? [];
+        const first = segs[0];
+        if (first) {
+          const ja = segs.map((x) => x.text).join("");
+          const zh = segs.map((x) => x.subtitle).filter(Boolean).join("");
+          setLast({ emotion: first.emotion, text: zh ? `${ja}(${zh})` : ja });
+        }
+      })
+      .catch(() => {
+        // Keep the fallback greeting when offline or unauthenticated.
+      });
   }, []);
   return (
     <div className="mtw">

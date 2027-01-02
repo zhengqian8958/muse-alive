@@ -12,7 +12,7 @@ This repository is **100% self-contained**: all frontend/backend code, 6 day/eve
 ## 1. Installing into a Muse Space
 
 1. Create (or select) a Muse TypeScript Space (recommended slug: `muse-alive`). Keep the Space's platform-managed scaffold files (`AGENTS.md`, `bunfig.toml`, `@hatch/space-sdk` dependency, and Drizzle database setup).
-2. Copy this repository's `client/`, `server/`, `drizzle/`, `scripts/`, and `space.json` metadata into the Space directory, and merge dependencies from `package.json` (`chibi-runtime`, `@tanstack/react-query`, `drizzle-orm`, `react`, `react-dom`, `recharts`, `zod`).
+2. Copy this repository's `client/`, `server/`, `drizzle/`, `scripts/`, and `space.json` metadata into the Space directory, and merge dependencies from `package.json` (`chibi-runtime`, `@tanstack/react-query`, `drizzle-orm`, `react`, `react-dom`, `zod`).
 3. **Set up voice synthesis**:
    - **Recommended fallback (`chibi-tts`, zero extra setup)**: Run `python3 <space>/scripts/fetch-chibi.py <space>` at build time so local `chibi-tts` models are cached in `<space>/voice/chibi/` for fast replies (if skipped, `chibi-runtime` fetches them automatically on demand).
    - **Optional high-quality Japanese voice (`irodori-cpu`)**: If `irodori-cpu` and a `.voice.gguf` voice file are available in the VM, point `voice.irodori.voiceFile` in `<space>/server/src/character.json` to that file. If `irodori-cpu` is not installed, the Space gracefully falls back to `chibi-tts` (or subtitle-only mode) without errors.

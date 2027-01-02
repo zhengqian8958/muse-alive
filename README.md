@@ -14,9 +14,10 @@
 
 ## Highlights
 
-- **Always-On Full-Body Transparent Stage**: Plays VP9-Alpha WebM full-body loops through idle, thinking, and speaking states with an **A/B double-buffered `<video>` engine** for zero flicker and zero black frames.
-- **Autonomous Outfit Switching & Action Director**: Injects her live wardrobe and playable actions into the Muse agent so she can switch outfits and perform reactions naturally in a single reply (`trans_exit` → swap → `trans_enter` → action), complete with a peek-in entrance and 80/20 ambient idle fidgets.
-- **16-Emotion Expression Badge + Subtitles**: Natural spoken Japanese replies paired with clean subtitles and a voice-reactive 16-emotion portrait badge.
+- **Always-On Full-Body Transparent Stage**: Plays VP9-Alpha WebM full-body loops through idle, thinking, and speaking states with an **A/B double-buffered `<video>` engine**, idle clip preloading, and optional Safari HEVC-Alpha dual-source fallback for zero flicker and zero black frames.
+- **Autonomous Outfit Switching & Time Awareness**: Injects her live wardrobe, playable actions, and **local time-of-day, room lighting, and elapsed gap since the last chat** into the Muse agent so she can naturally choreograph outfit changes (`trans_exit` → swap → `trans_enter` → action) and context-aware replies.
+- **4-Zone Touch Interaction & Anime Sticker Bursts**: Tapping her head, upper torso, waist, or legs triggers zone- and streak-aware reactions (hearts on headpats, blushing on sensitive touches, playful angry `💢` reactions when poking her legs repeatedly) with crisp 2D vector stickers, subtle recoil, expression badge sync, and instant micro-lines.
+- **16-Emotion Expression Badge + Flexible Subtitles & Composer**: Natural spoken Japanese replies paired with a voice-reactive 16-emotion portrait badge, switchable **Bilingual / Chinese-only / Japanese-only** subtitles, quick-start prompt chips, an auto-growing multi-line composer, and auto-send vs. fill-draft voice input modes.
 - **Built-In Voice Tuning & Ducking SE Mixer**: Includes an optional `ffmpeg` voice post-processing chain (warm EQ, de-esser, light compression, small-room reverb, −17.5 LUFS loudness normalization) and a Web Audio sound-effect engine that automatically ducks under speech.
 
 ---
@@ -44,9 +45,21 @@ Please set up a standalone Muse Space for me using https://github.com/zhengqian8
 ```
 
 Once the Space is live:
-- Click the top-right **Settings** icon to set **how she calls you** or **rename her** at any time.
-- Click the **Wardrobe** icon to manually switch outfits or preview any full-body action — or just chat and let her change outfits on her own.
+- Click the top-right **Settings** icon to set **how she calls you**, **rename her**, or switch **subtitle display modes** and **voice input behavior** at any time.
+- Click the **Wardrobe** icon to manually switch outfits or preview any full-body action — or tap different parts of her on stage for anime sticker reactions, and chat to let her change outfits on her own.
 - **Want to swap in your own character, voice, or outfits?** Simply attach your reference images or WebM clips in Muse and ask Muse to replace them for you. *(For Muse setup details and custom pack specs, see [`SKILL.md`](./SKILL.md), [`actions/README.md`](./client/src/character/actions/README.md), and [`se/README.md`](./client/src/character/se/README.md).)*
+
+---
+
+## Recent Updates
+
+- **Stability Fixes & Engineering Optimizations**
+  - Fixed memory injection ordering beyond 40 memories, added a cancel-waiting exit with reload deadlock protection, eliminated cold-start outfit flashing via cached startup state, wired up the home-screen `Widget` entry, fixed A/B `<video>` stale-frame promotion and background visibility lifecycle, and preloaded SE repeat slices before scheduling.
+  - Optimized voice & media pipelines: added a client `AudioBuffer` LRU cache for instant replays, stepped voice polling backoff, native 24 kHz WAV output in `speak-reply.py` (halving RPC payload size) with parameterized IR caching, idle-time video preloading, Safari HEVC-Alpha dual-source support, custom `order` sorting in `outfit.json`, and an automated unit test suite (`bun test` / `npm run test:node`).
+- **Interactive Experience Upgrades**
+  - Added real-time local time-of-day, room lighting, and elapsed-time context injection to the agent prompt for natural time-aware dialogue and outfit choices.
+  - Upgraded touch interaction to a 4-zone system with streak escalation and floating 2D anime vector stickers (hearts, blush marks, anger vein `💢`, sparkles, etc.), synced with the 16-emotion badge, tactile recoil, and zero-latency micro-lines.
+  - Upgraded the composer with quick-start prompt chips, an auto-growing multi-line textarea, switchable Bilingual / Chinese-only / Japanese-only subtitles, and a fill-draft voice input mode with stop-to-flush support.
 
 ---
 
